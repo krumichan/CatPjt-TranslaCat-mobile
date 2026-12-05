@@ -76,6 +76,8 @@ export function createApiClient({
           headers,
           body: options.formData ?? (options.body === undefined ? undefined : JSON.stringify(options.body)),
           signal: options.signal,
+          // 분리 서비스는 공개 계정 Bearer만 사용한다.
+          credentials: "omit",
           redirect: "error",
         });
       } catch {
