@@ -201,3 +201,9 @@ ARM64 Android 用 release APK に JavaScript bundle を含め、EAS クラウド
 일회성 원본·로그·검증 결과는 docs나 모바일 저장소에 추가하지 않고 현재 workspace의 `.codex-workspace/verification/`에서 관리한다.
 
 一時的な原本・ログ・検証結果は docs やモバイルリポジトリへ追加せず、現在の workspace の `.codex-workspace/verification/` で管理します。
+
+## 서버 이전 준비
+
+React Native·Expo 모바일 앱은 Core 공개 REST와 Bearer 세션을 사용합니다. 기능별 연결을 이전하는 동안 기존 공개 주소와 응답을 유지합니다. 맥미니에서 합성 저장 포트로 동시 토큰 갱신과 세션 복원을 확인했습니다.
+
+[서비스 저장소와 공통 개발 문서](https://github.com/KrumiChan/CatPjt-TranslaCat-docs)
