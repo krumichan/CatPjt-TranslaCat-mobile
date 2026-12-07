@@ -4,6 +4,7 @@ import { reportBody, type ReportInput, type ReportReceipt, type ReportTarget, ty
 export interface ReportState { confirmation: ReportInput | null; pending: boolean; uncertain: boolean; receipt: ReportReceipt | null; error: string | null }
 export const emptyReportState = (): ReportState => ({ confirmation: null, pending: false, uncertain: false, receipt: null, error: null });
 
+/** 현재 방의 신고 입력·동의·접수 상태를 관리한다. 응답 유실은 중복 방지 ID와 본문을 보존하고 명시적 재확인만 받는다. */
 export function createReportController({ roomId, create, requestId, isCurrent, onChange, timeoutMs = 15000 }: {
   roomId: string; create(roomId: string, input: ReportInput, signal: AbortSignal): Promise<ReportReceipt>;
   requestId(): string; isCurrent(): boolean; onChange(state: ReportState): void; timeoutMs?: number;
@@ -14,6 +15,8 @@ export function createReportController({ roomId, create, requestId, isCurrent, o
   let inFlight: AbortController | null = null;
   const live = () => !disposed && isCurrent();
   const update = (patch: Partial<ReportState>) => { state = { ...state, ...patch }; if (live()) onChange(state); };
+
+  // 확인을 띄우기 전에 대상·사유·요청 ID를 확정하고 잘못된 입력은 요청하지 않는다.
   const prepare = (target: ReportTarget, reason: ReportReason, detail: string) => {
     if (!live() || state.pending || state.uncertain || state.receipt) return;
     const input = { ...target, reason, detail, clientRequestId: requestId() };
@@ -22,6 +25,7 @@ export function createReportController({ roomId, create, requestId, isCurrent, o
   };
   const confirm = async () => {
     if (!live() || state.pending || !state.confirmation || state.receipt) return;
+    // 동의한 데이터를 고정해 서버 접수와 타임아웃을 한 세대에 묶는다.
     const input = state.confirmation;
     const version = ++revision;
     const controller = new AbortController();
@@ -59,6 +63,11 @@ export function createReportController({ roomId, create, requestId, isCurrent, o
         update({ pending: false, uncertain: true, error: "신고 접수 중 화면을 벗어났어요. 동일 신고 접수 확인으로 결과를 확인해 주세요." });
       } else if (!state.uncertain && !state.receipt) update({ confirmation: null });
     },
-    dispose() { disposed = true; ++revision; inFlight?.abort(); },
+    // 종료 세대를 먼저 표시해 취소 직후 도착하는 이전 접수 결과가 화면을 바꾸지 않게 한다.
+    dispose() {
+      disposed = true;
+      ++revision;
+      inFlight?.abort();
+    },
   };
 }

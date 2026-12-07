@@ -4,6 +4,7 @@ export interface IdentitySource {
   error?: string | null;
 }
 
+/** 인증 상태에 맞는 공개 ID 표시를 반환한다. 서버가 확인한 유효 값만 복사나 공유에 쓸 수 있다. */
 export function accountIdentity(source: IdentitySource) {
   if (source.status === "restoring") return { status: "loading", publicId: null, message: "로그인한 계정의 ID를 확인하고 있어요." } as const;
   if (source.status !== "signedIn") return {
@@ -13,7 +14,11 @@ export function accountIdentity(source: IdentitySource) {
 
   // publicId는 서버의 공개 검색값이다. 숫자 userId로 대체하거나 현재 생성 형식만 강제하지 않는다.
   const value = source.user?.publicId;
-  if (typeof value !== "string" || !value.trim() || /[\u0000-\u001f\u007f-\u009f]/u.test(value)) {
+  if (
+    typeof value !== "string"
+    || !value.trim()
+    || /[\u0000-\u001f\u007f-\u009f]/u.test(value)
+  ) {
     return { status: "unavailable", publicId: null, message: "나의 ID를 확인하지 못했어요. 계정 정보를 다시 확인해 주세요." } as const;
   }
   return { status: "ready", publicId: value, message: "친구가 이 ID로 나를 검색할 수 있어요. ID를 길게 눌러 직접 복사할 수도 있어요." } as const;
@@ -25,6 +30,7 @@ interface IdentityActionState {
   error: boolean;
 }
 
+/** 복사·공유에 필요한 공개 ID와 OS 호출을 받는다. 화면과 로그인 세션이 유지되는 경우에만 완료 안내를 전달한다. */
 export function createIdentityActions({ publicId, sessionKey, isCurrent, copy, share }: {
   publicId: string | null;
   sessionKey: string | null;
@@ -46,6 +52,8 @@ export function createIdentityActions({ publicId, sessionKey, isCurrent, copy, s
   const run = async (action: "copy" | "share") => {
     // 사용자 동작 시점의 현재 계정·화면만 내보낸다. 겹친 탭은 OS 작업을 중복 실행하지 않는다.
     if (!attached || !isCurrent(identity.sessionKey) || !identity.publicId || inFlight) return;
+
+    // OS에 넘길 값과 화면 세대를 고정한다. 시간이 지나 계정이 바뀌면 이 작업의 안내는 폐기한다.
     const owner = identity;
     const value = identity.publicId;
     const ownGeneration = ++generation;
@@ -78,6 +86,7 @@ export function createIdentityActions({ publicId, sessionKey, isCurrent, copy, s
     // effect setup-cleanup-setup에서도 다시 연결할 수 있고 오래된 완료는 세대로 무효화한다.
     attach() { attached = true; },
     detach() { attached = false; cancel(); },
+    // 공개 ID나 세션이 달라지면 기존 결과 표시를 무효화해 새 계정에 이전 안내를 전달하지 않는다.
     updateIdentity(nextPublicId: string | null, nextSessionKey: string | null) {
       if (identity.publicId === nextPublicId && identity.sessionKey === nextSessionKey) return;
       identity = { publicId: nextPublicId, sessionKey: nextSessionKey };

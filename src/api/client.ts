@@ -6,7 +6,13 @@ export class ApiError extends Error {
   readonly serverCode?: string;
   readonly retryAfterSeconds?: number;
 
-  constructor(status: number, code: string, serverCode?: string, retryAfterSeconds?: number) {
+  /** 호출자가 사용할 상태와 정제된 오류 메타데이터를 보관한다. 원본 서버 본문을 Error 메시지로 사용하지 않는다. */
+  constructor(
+    status: number,
+    code: string,
+    serverCode?: string,
+    retryAfterSeconds?: number
+  ) {
     super(code);
     this.name = "ApiError";
     this.status = status;
@@ -24,6 +30,7 @@ type RequestOptions = {
   signal?: AbortSignal;
 };
 
+/** 기준 API 주소의 JSON을 읽는다. 성공 본문을 반환하기 전에 요청한 로그인 세션이 계속 유효한지 확인한다. */
 export function createApiClient({
   baseUrl,
   accessToken,
@@ -50,8 +57,13 @@ export function createApiClient({
       }
       const base = new URL(baseUrl.replace(/\/$/, "") + "/");
       const url = new URL(path.slice(1), base);
-      if (url.origin !== base.origin || !url.pathname.startsWith(base.pathname)
-        || url.username || url.password || url.hash) {
+      if (
+        url.origin !== base.origin
+        || !url.pathname.startsWith(base.pathname)
+        || url.username
+        || url.password
+        || url.hash
+      ) {
         throw new ApiError(0, "INVALID_API_PATH");
       }
 
