@@ -44,6 +44,7 @@ export function emptyAiRoom(): AiRoomState {
   };
 }
 
+/** AI 편집의 입력 오류, 인증·접근 오류와 일반 오류를 화면 안내로 바꾼다. 원본 오류 메시지는 표시하지 않는다. */
 export function aiErrorMessage(error: unknown): string {
   if (error instanceof AiInputError) return "닉네임 1~50자, 소개 200자 이하, 언어 코드 1~10자, AI 성격 1~4000자를 확인해 주세요.";
   if (error instanceof ApiError && error.status === 401) return "로그인 상태를 확인해 주세요.";
@@ -51,8 +52,15 @@ export function aiErrorMessage(error: unknown): string {
   return "AI 설정을 불러오지 못했어요. 연결 상태를 확인한 뒤 다시 불러와 주세요.";
 }
 
-export function createAiRoomController(service: AiService, roomId: string, scopeKey: string, isCurrent: () => boolean,
-  publish: (state: AiRoomState) => void, options: AiRoomOptions = {}) {
+/** 방·세션의 AI 설정 조회와 편집을 관리한다. 현재 활동 범위에서만 상태를 게시하고 dispose로 요청·재연결을 중단한다. */
+export function createAiRoomController(
+  service: AiService,
+  roomId: string,
+  scopeKey: string,
+  isCurrent: () => boolean,
+  publish: (state: AiRoomState) => void,
+  options: AiRoomOptions = {}
+) {
   const abort = new AbortController();
   const schedule = options.schedule ?? scheduleTimer;
   let disposed = false;
@@ -96,6 +104,7 @@ export function createAiRoomController(service: AiService, roomId: string, scope
   };
   const roomDenied = (error: unknown) => error instanceof ApiError && [400, 403, 404].includes(error.status);
   const sameRevision = (expected: number) => live() && revision === expected;
+  // 작업의 취소 신호와 화면의 종료를 연결한다. 응답, 취소, 제한 시간 중 먼저 끝난 상태만 전달한다.
   const request = <T,>(work: (signal: AbortSignal) => Promise<T>): Promise<T> => new Promise((resolve, reject) => {
     // 응답이 영원히 오지 않거나 fetch가 취소를 무시해도 작업 세대가 대기 상태에 갇히지 않게 한다.
     const cancellation = new AbortController();
@@ -166,6 +175,7 @@ export function createAiRoomController(service: AiService, roomId: string, scope
     }
   };
 
+  // 조회가 시작한 권한 세대에서만 방·설정과 관리용 목록을 채택한다. 조건이 바뀌면 해당 응답을 폐기한다.
   const readSnapshot = async () => {
     let expected = revision;
     const previous = state.room;
@@ -210,6 +220,7 @@ export function createAiRoomController(service: AiService, roomId: string, scope
       update({ loading: live() && pendingRefresh });
     }
   };
+  // 동시에 한 번만 읽고 그사이 받은 신호는 이어서 처리한다. 마지막 조회 뒤에는 결과에 맞춰 다음 안전망 확인을 예약한다.
   const drain = (): Promise<boolean> => {
     if (!live() || state.busy) return Promise.resolve(false);
     if (readPromise) return readPromise;
@@ -235,6 +246,7 @@ export function createAiRoomController(service: AiService, roomId: string, scope
     return drain();
   };
 
+  // 편집 지시를 보내기 직전에 현재 방 권한을 대조한다. 전송 여부가 확실하지 않으면 기존 목록 확인 전까지 후속 편집을 보류한다.
   const mutate = async (work: (signal: AbortSignal) => Promise<unknown>, create = false) => {
     if (!live() || reading || state.busy || state.uncertain || !state.managementAvailable || !manager(state.room)) return false;
     const expected = revision;
@@ -269,8 +281,12 @@ export function createAiRoomController(service: AiService, roomId: string, scope
       requestRefresh();
       savedRevision = revision;
     } catch (error) {
-      const rejected = error instanceof AiInputError || (error instanceof ApiError
-        && error.status >= 400 && error.status < 500 && error.status !== 408);
+      // 입력·요청 거절은 실패가 확정된 경우다. 이미 보낸 변경의 응답을 확정할 수 없으면 재전송 대신 확인이 필요하다고 기록한다.
+      const rejected = error instanceof AiInputError
+        || (error instanceof ApiError
+          && error.status >= 400
+          && error.status < 500
+          && error.status !== 408);
       if (sent && !rejected) uncertainScopes.add(scopeKey);
       if (!current()) return false;
       if (preflight && sameRevision(expected)) {

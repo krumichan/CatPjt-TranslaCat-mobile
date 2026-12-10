@@ -17,6 +17,7 @@ interface ScrollOptions {
   setReadingReady: (ready: boolean) => void;
 }
 
+/** 실제 목록 측정과 가시 항목으로 진입 위치를 확인한다. 배치가 끝난 뒤에만 읽음 판정과 최신 메시지 자동 이동을 허용한다. */
 export function useChatScroll(options: ScrollOptions, list: RefObject<FlatList<ChatMessage> | null>) {
   const { entryTarget, setReadingReady, active, markVisible, loading, messages } = options;
   const current = useRef(options);
@@ -46,7 +47,9 @@ export function useChatScroll(options: ScrollOptions, list: RefObject<FlatList<C
     isAtBottom: () => {
       const { content, viewport, offset } = metrics.current;
       const lastId = current.current.messages[current.current.messages.length - 1]?.id;
-      return content > 0 && viewport > 0 && Math.max(0, content - viewport - offset) <= END_TOLERANCE
+      return content > 0
+        && viewport > 0
+        && Math.max(0, content - viewport - offset) <= END_TOLERANCE
         && Boolean(lastId && visible.current.includes(lastId));
     },
     // 가상화가 추정한 마지막 셀 높이 대신 실제 콘텐츠·뷰포트 측정값을 사용한다.
@@ -63,6 +66,7 @@ export function useChatScroll(options: ScrollOptions, list: RefObject<FlatList<C
     frame.current = null;
   }, []);
 
+  // 실제 진입 메시지가 보였을 때 재시도 타이머를 지우고 위치·읽음 준비 상태를 확정한다.
   const confirmPosition = useCallback(() => {
     if (!pending.current) return;
     const latest = pending.current.latest;
@@ -156,6 +160,7 @@ export function useChatScroll(options: ScrollOptions, list: RefObject<FlatList<C
     return () => { show.remove(); hide.remove(); };
   }, [follow]);
 
+  // 가상화 목록이 반영한 행을 먼저 저장한 뒤 진입 대상이 도달했는지 확인한다.
   const onViewableItemsChanged = useCallback<NonNullable<FlatListProps<ChatMessage>["onViewableItemsChanged"]>>(({ viewableItems }) => {
     visible.current = viewableItems.filter((item) => item.isViewable).map((item) => item.item.id);
     const target = pending.current;
@@ -202,6 +207,7 @@ export function useChatScroll(options: ScrollOptions, list: RefObject<FlatList<C
     retry.current = setTimeout(() => { retry.current = null; schedulePosition(); }, 100);
   }, [schedulePosition, list]);
 
+  // 수동 최신 이동은 이전 배치와 읽음 준비를 먼저 해제하고, 새 위치를 실제로 확인한 뒤 다시 연다.
   const jumpToLatest = useCallback(() => {
     cancelScheduled();
     follow.reset();

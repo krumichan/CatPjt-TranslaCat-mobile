@@ -5,6 +5,7 @@ import { useSupport } from "./useSupport";
 
 const newDraft = (): SupportCreateInput => ({ title: "", content: "", category: "GENERAL" });
 
+/** 문의 초안·답글·전송 확인을 관리한다. 같은 문의의 새로고침 중에는 작성 중인 내용을 보존한다. */
 export function useSupportWorkspace() {
   const support = useSupport();
   const { state } = support;
@@ -37,6 +38,7 @@ export function useSupportWorkspace() {
   }
   if (!support.available && confirmation !== null) setConfirmation(null);
 
+  // 목록으로 나갈 때 현재 문의에 한정된 답글과 전송 동의를 해제한다.
   const leave = () => {
     setConfirmation(null);
     setWriting(false);

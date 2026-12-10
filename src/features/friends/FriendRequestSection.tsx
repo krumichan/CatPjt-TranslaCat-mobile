@@ -18,7 +18,7 @@ interface Props {
   onRespond: (requestId: string, action: RequestAction) => void;
 }
 
-// 받은 요청과 보낸 요청은 같은 목록 표시를 쓰고, 처리 순서는 화면에서 관리한다.
+/** 처리 대기인 친구 요청을 표시한다. 받은 요청은 수락·거절을, 보낸 요청은 취소를 상위 화면에 전달한다. */
 export function FriendRequestSection({ direction, requests, pending, error, disabled, onRespond }: Props) {
   const received = direction === "received";
 

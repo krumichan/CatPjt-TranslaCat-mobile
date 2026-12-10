@@ -5,6 +5,7 @@ import { wireId } from "@/domain/chat/contracts";
 import ReportScreen from "@/features/reports/ReportScreen";
 import { reportTarget } from "@/features/reports/service";
 
+/** 경로에서 방과 신고 대상을 읽어 신고 화면에 전달한다. 불완전한 대상은 제출할 수 없다. */
 export default function ReportRoute() {
   const query = useLocalSearchParams();
   const auth = useAuth();

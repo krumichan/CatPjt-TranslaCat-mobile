@@ -9,6 +9,7 @@ import { BackButton, BrandWordmark, Button, Screen } from "@/ui/components";
 import { colors } from "@/ui/theme";
 import { LegalLinks } from "./LegalLinks";
 
+// 앱에서 안내할 수 있는 인증·요청 한도·권한 상태를 고정 문구로 바꾼다.
 function loginMessage(error: unknown) {
   if (!(error instanceof ApiError)) return "로그인을 완료하지 못했어요. 잠시 후 다시 시도해 주세요.";
   if (error.code === "API_NOT_CONFIGURED") return "서버 연결이 준비되면 로그인할 수 있어요.";
@@ -19,6 +20,7 @@ function loginMessage(error: unknown) {
   return "연결을 확인하고 다시 시도해 주세요. 로그인 정보는 저장되지 않았어요.";
 }
 
+/** 이메일 또는 외부 브라우저로 로그인한다. 성공하면 비밀번호 입력을 비우고 탭 화면을 연다. */
 export default function SignInForm() {
   const router = useRouter();
   const auth = useAuth();
@@ -37,6 +39,7 @@ export default function SignInForm() {
     setBusy(true);
     setError(null);
     try {
+      // 인증이 성공한 뒤에만 입력을 비우고 이전 로그인 경로를 교체한다.
       await auth.signIn(email, password);
       setPassword("");
       router.replace("/(tabs)");

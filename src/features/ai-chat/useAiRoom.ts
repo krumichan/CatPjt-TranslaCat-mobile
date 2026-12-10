@@ -8,6 +8,7 @@ import { useActivityGate } from "@/realtime/useActivity";
 import { createAiRoomController, emptyAiRoom } from "./controller";
 import { createAiService } from "./service";
 
+/** 활성 화면의 로그인 세션과 방에 대응하는 AI 상태와 컨트롤러를 제공한다. 대상 전환 시 이전 조회와 연결을 닫는다. */
 export function useAiRoom(roomId: string | null) {
   const auth = useAuth();
   const { status, sessionKey, isCurrentSession, accessToken } = auth;
@@ -39,6 +40,7 @@ export function useAiRoom(roomId: string | null) {
         });
       },
     });
+    // 이 화면의 컨트롤러가 설정된 뒤 초기 조회를 시작한다. 종료 시에는 동일한 인스턴스만 참조에서 지운다.
     controller.current = owned;
     void owned.load();
     return () => {
@@ -50,7 +52,13 @@ export function useAiRoom(roomId: string | null) {
 
   // 같은 방으로 복귀하는 첫 렌더에서도 이전 controller의 persona·권한 캐시를 노출하지 않는다.
   return {
-    state: active && status === "signedIn" && value.key === key && value.owner === lifetime
-      ? value.state : emptyAiRoom(), controller, active, isActive
+    state: active
+      && status === "signedIn"
+      && value.key === key
+      && value.owner === lifetime
+      ? value.state : emptyAiRoom(),
+    controller,
+    active,
+    isActive
   };
 }

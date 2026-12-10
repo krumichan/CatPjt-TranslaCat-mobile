@@ -16,9 +16,11 @@ import { colors } from "@/ui/theme";
 import { deletionBrowserUrl, parseDeletionReceipt, receiptSecret, validDeletionCallback } from "./contracts";
 import { createDeletionController, emptyDeletionState } from "./controller";
 
+// 앱 환경과 API 주소가 같은 경우에만 기기 영수증을 복원한다. 웹 미리보기에서는 현재 화면의 메모리만 사용한다.
 function storage() {
   let preview: string | null = null;
-  const key = "translacat.deletion.v1." + runtime.environment + "." + Array.from(runtime.apiBaseUrl ?? "none", character => character.codePointAt(0)!.toString(16)).join("_");
+  const key = "translacat.deletion.v1." + runtime.environment + "."
+    + Array.from(runtime.apiBaseUrl ?? "none", character => character.codePointAt(0)!.toString(16)).join("_");
   const options = { keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY };
   return {
     read: () => Platform.OS === "web" ? Promise.resolve(preview) : SecureStore.getItemAsync(key, options),
@@ -27,6 +29,7 @@ function storage() {
   };
 }
 
+/** 삭제 범위와 접수 상태를 표시한다. 설치 앱에서 본인 확인을 열고 기기에 보존한 영수증으로 해당 작업의 상태를 조회한다. */
 export default function AccountDeletionScreen() {
   const router = useRouter();
   const auth = useAuth();
@@ -36,6 +39,8 @@ export default function AccountDeletionScreen() {
   const controller = useRef<ReturnType<typeof createDeletionController> | null>(null);
   const [state, setState] = useState(emptyDeletionState);
   const [confirmForget, setConfirmForget] = useState(false);
+
+  // 영수증은 현재 앱 계정이 로그아웃된 뒤에도 조회할 수 있다. 상태 확인은 별도의 익명 API로 연결한다.
   useEffect(() => {
     let alive = true;
     const anonymous = createApiClient({ baseUrl: runtime.apiBaseUrl, accessToken: async () => null });
@@ -50,6 +55,7 @@ export default function AccountDeletionScreen() {
       readStatus: (receipt, signal) => anonymous.request("/account-deletion/status", {
         authenticated: false, method: "POST", signal, body: { operationId: receipt.operationId, receiptSecret: receipt.receiptSecret },
       }),
+      // 영수증을 만들었던 계정과 현재 화면을 확인한다. 콜백이 성공이어도 같은 작업을 가리키는 경우만 정상 복귀다.
       openBrowser: async receipt => {
         if (!isActive() || authRef.current.user?.publicId !== receipt.expectedPublicId) throw new Error("DELETION_SESSION_CHANGED");
         const callback = receipt.returnScheme + "://account-deletion";
@@ -61,6 +67,8 @@ export default function AccountDeletionScreen() {
         if (authRef.current.status === "signedIn" && authRef.current.user?.publicId === publicId) await authRef.current.signOut();
       },
     });
+
+    // 보안 저장소의 기존 영수증을 먼저 읽는다. 화면을 나갈 때 현재 인스턴스를 폐기해 늦은 조회가 돌아오지 않게 한다.
     controller.current = owned;
     void owned.restore();
     return () => {
@@ -69,6 +77,8 @@ export default function AccountDeletionScreen() {
       if (controller.current === owned) controller.current = null;
     };
   }, [isActive]);
+
+  // 아직 완료되지 않은 영수증만 활성 화면에서 주기적으로 읽는다. 비활성화·완료 때 타이머를 제거한다.
   useEffect(() => {
     if (!active || !state.receipt || state.status?.status === "COMPLETED") return;
     const timer = setInterval(() => { if (isActive()) void controller.current?.check(); }, 15000);

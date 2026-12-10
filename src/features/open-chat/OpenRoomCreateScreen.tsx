@@ -12,6 +12,7 @@ import { createOpenRoomSubmission } from "./create-session";
 
 const initialInput: OpenRoomCreateInput = { name: "", description: "", visibility: "PUBLIC", maxMemberCount: "50", nickname: "" };
 
+/** 공개 범위와 방 전용 닉네임을 입력해 오픈방을 만든다. 현재 계정에서 생성 성공을 확인한 뒤에만 방으로 이동한다. */
 export default function OpenRoomCreateScreen() {
   const auth = useAuth();
   const router = useRouter();
@@ -22,6 +23,7 @@ export default function OpenRoomCreateScreen() {
   const service = useMemo(() => createOpenRoomService(api), [api]);
   const submission = useMemo(() => createOpenRoomSubmission(service,
     () => isCurrentSession(sessionKey) && isActive()), [service, isCurrentSession, sessionKey, isActive]);
+  // 제출 소유자의 상태와 화면을 맞춰 생성 중이거나 결과가 불확실한 동안 입력을 다시 변경하지 않게 한다.
   const state = useSyncExternalStore(submission.subscribe, submission.getSnapshot, submission.getSnapshot);
   const locked = ["submitting", "uncertain", "created"].includes(state.status);
 

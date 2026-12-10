@@ -18,6 +18,7 @@ export function roomTitle(room: ChatRoom): string {
   return room.roomType === "DIRECT" && room.partner ? room.partner.displayName : room.name || "이름 없는 대화방";
 }
 
+/** 현재 계정의 대화 목록과 읽지 않은 초대 수를 조회한다. 목록은 최신 활동순으로 표시하고 활성 화면에서만 갱신한다. */
 export default function RoomListScreen() {
   const auth = useAuth();
   const router = useRouter();
@@ -29,6 +30,8 @@ export default function RoomListScreen() {
     queryFn: ({ signal }) => invitations.summary(signal), enabled: active && auth.status === "signedIn" && !!auth.sessionKey,
     staleTime: 0, retry: false, refetchInterval: active ? 30000 : false
   });
+
+  // 초대 알림과 대화 기록은 별도 캐시를 쓰되 같은 로그인 세션의 결과만 화면에서 함께 보여 준다.
   const query = useQuery({
     queryKey: ["chat-rooms", auth.sessionKey],
     queryFn: async ({ signal }) => (await service.rooms(signal)).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)),

@@ -4,6 +4,7 @@ import { Text } from "react-native";
 import InvitationInboxScreen from "@/features/open-invitations/InvitationInboxScreen";
 import { Screen } from "@/ui/components";
 
+/** 알림에서 받은 초대 ID를 확인해 초대함을 연다. 정확한 양의 정수가 아닌 링크는 초대 화면을 열지 않는다. */
 export default function InvitationsRoute() {
   const { notificationId } = useLocalSearchParams<{ notificationId?: string | string[] }>();
   const valid = typeof notificationId === "string" && /^[1-9][0-9]*$/.test(notificationId)

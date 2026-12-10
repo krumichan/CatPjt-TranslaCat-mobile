@@ -10,9 +10,12 @@ import { runtime } from "@/config/runtime";
 import { createDeviceAcquisition } from "@/notifications/acquisition";
 import { InstallationIdentity } from "@/notifications/installation";
 
+/** 환경·Expo 프로젝트·API 주소에 결합된 보안 저장소로 설치 식별자를 만든다. 새 설치의 UUID와 증명은 기기의 난수로 생성한다. */
 export function createNativeInstallation() {
   const scope = [runtime.environment, runtime.projectId, runtime.apiBaseUrl].join("|");
   const key = "translacat.push.installation.v1." + Array.from(scope).map(value => value.codePointAt(0)!.toString(16)).join("_");
+
+  // 먼저 환경별 키를 만든 뒤 기기에 한정된 보안 저장소를 연결해 다른 환경이나 백업 복원과 설치 증명이 섞이지 않게 한다.
   const options = { keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY };
   return new InstallationIdentity({
     read: () => SecureStore.getItemAsync(key, options),

@@ -12,6 +12,7 @@ interface Props {
   onStartChat: () => void;
 }
 
+/** 친구의 닉네임과 공개 ID를 표시한다. 그룹 작성 중에는 선택을, 그 외에는 대화 시작 동작을 호출 화면으로 전달한다. */
 export function FriendListItem({ friend, choosingGroup, selected, disabled, onToggle, onStartChat }: Props) {
   return (
     <View style={styles.friendRow}>

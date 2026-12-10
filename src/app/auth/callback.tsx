@@ -5,6 +5,7 @@ import { Text } from "react-native";
 import { useAuth } from "@/auth/AuthProvider";
 import { Button, PageHeading, Screen } from "@/ui/components";
 
+/** 외부 로그인에서 돌아온 뒤 현재 세션의 로그인 성공을 기다린다. 성공하면 탭 화면으로 바꾼다. */
 export default function LoginCallbackScreen() {
   const auth = useAuth();
   const router = useRouter();

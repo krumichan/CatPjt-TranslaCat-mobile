@@ -15,6 +15,7 @@ import { type EmailAccessFields, type EmailAccessMode } from "./email-access-con
 import { LegalLinks } from "./LegalLinks";
 import { BirthDateField } from "./BirthDateField";
 
+// 기기 키보드의 표시 상태 변경을 구독하고, 컴포넌트 종료 시 두 리스너를 함께 제거한다.
 function subscribeKeyboardVisibility(notify: () => void) {
   const show = Keyboard.addListener("keyboardDidShow", notify);
   const hide = Keyboard.addListener("keyboardDidHide", notify);
@@ -24,6 +25,7 @@ const keyboardVisible = () => Keyboard.isVisible();
 const keyboardHiddenOnServer = () => false;
 type FormLocation = keyof EmailAccessFields | "send" | "verify";
 
+/** 로그아웃한 사용자의 이메일 가입 또는 비밀번호 변경을 제공한다. 이전 로그아웃 세대의 요청은 화면을 갱신하지 못한다. */
 export default function EmailAccessScreen({ mode }: { mode: EmailAccessMode }) {
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -39,6 +41,7 @@ export default function EmailAccessScreen({ mode }: { mode: EmailAccessMode }) {
   const { active, isActive } = useActivityGate();
   const [clock, setClock] = useState(() => Date.now());
   const api = useMemo(() => createApiClient({ baseUrl: runtime.apiBaseUrl, accessToken: async () => null }), []);
+  // 가입·복구 요청은 현재 로그아웃 경계와 화면이 활성인 동안만 처리한다.
   const controller = useMemo(() => createEmailAccessController({
     mode,
     current: () => status === "signedOut" && isCurrentSignedOutSession(boundaryGeneration) && isActive(),
@@ -78,7 +81,11 @@ export default function EmailAccessScreen({ mode }: { mode: EmailAccessMode }) {
     if (router.canGoBack()) router.back();
     else router.replace("/sign-in");
   };
-  const locked = state.busy !== null || !active || status !== "signedOut" || !runtime.apiBaseUrl;
+  // 전송 중이거나 계정 경계가 바뀌면 폼을 잠그고, 재전송 간격과 인증 만료 시간을 각각 표시한다.
+  const locked = state.busy !== null
+    || !active
+    || status !== "signedOut"
+    || !runtime.apiBaseUrl;
   const cooldown = Math.max(0, Math.ceil((state.cooldownUntil - clock) / 1000));
   const remaining = Math.max(0, Math.ceil((state.expiresAt - clock) / 1000));
   const errorHasLocation = !!state.errorField || state.errorAction === "send" || state.errorAction === "verify";

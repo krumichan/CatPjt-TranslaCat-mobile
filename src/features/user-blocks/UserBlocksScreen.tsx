@@ -8,6 +8,7 @@ import { colors } from "@/ui/theme";
 
 import { useUserBlocks } from "./useUserBlocks";
 
+/** 인증이 완료되면 현재 계정의 차단 화면을 연다. 계정이 바뀌면 기존 조회와 확인 상태를 재사용하지 않는다. */
 export default function UserBlocksScreen() {
   const auth = useAuth();
   const router = useRouter();
@@ -21,12 +22,14 @@ export default function UserBlocksScreen() {
   </Screen>;
 }
 
+// 공개 ID 검색과 차단 목록을 보여 준다. 권한이나 최신 목록이 준비된 뒤에만 변경과 확인을 허용한다.
 function BlockWorkspace() {
   const blocks = useUserBlocks();
   const { state } = blocks;
   const [publicId, setPublicId] = useState("");
   const [visibleCount, setVisibleCount] = useState(30);
   const busy = !blocks.available || state.pending !== null;
+  // 결과를 확인해야 하는 상태에서는 사용자가 새로 조회한 뒤에만 또 다른 차단 요청을 할 수 있다.
   const locked = busy || !state.loaded || state.needsRefresh;
   const candidateBlocked = state.candidate && state.blocks.some(block => block.user.userId === state.candidate?.userId);
 
