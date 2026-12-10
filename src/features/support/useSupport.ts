@@ -10,6 +10,7 @@ import { createSupportService } from "./service";
 // 본문·제목·토큰은 저장하지 않고 쓰기 종류와 문의 ID만 메모리에 유지한다.
 const pendingBySession = new Map<string, SupportUncertain>();
 
+/** 현재 계정의 문의함 요청과 화면 상태를 제공한다. 접수 여부가 불명확한 요청은 해당 화면을 다시 열어 결과를 확인할 수 있게 한다. */
 export function useSupport() {
   const { api, status, sessionKey, user, isCurrentSession } = useAuth();
   const { active, isActive } = useActivityGate();

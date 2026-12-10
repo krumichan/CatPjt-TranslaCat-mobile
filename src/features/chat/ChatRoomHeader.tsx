@@ -16,9 +16,11 @@ interface HeaderProps {
   onOpenProfile?: () => void;
 }
 
+/** 현재 방의 제목·새로고침과 사용 가능한 방 기능을 표시한다. 메뉴의 방 동작은 제공된 콜백으로 위임한다. */
 export function ChatRoomHeader({ title, refreshing, onBack, onRefresh, onLatest, onAiSettings, onParticipants, onRoomManagement, onOpenProfile }: HeaderProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const close = () => setMenuOpen(false);
+  // 이동이나 화면 전환이 일어나기 전에 메뉴를 닫아 이전 방의 메뉴가 남지 않게 한다.
   const select = (action: () => void) => { close(); action(); };
 
   // 평소 헤더는 한 줄만 차지하고 방별 기능은 키보드를 닫은 뒤 메뉴에서 선택한다.

@@ -9,6 +9,7 @@ import { supportStyles as styles } from "./support-styles";
 import { SupportWorkspaceView } from "./SupportWorkspaceView";
 import { useSupportWorkspace } from "./useSupportWorkspace";
 
+/** 로그인한 계정의 문의함을 연다. 계정이 바뀌면 이전 문의 편집 상태를 유지하지 않는다. */
 export default function SupportScreen() {
   const auth = useAuth();
   const router = useRouter();

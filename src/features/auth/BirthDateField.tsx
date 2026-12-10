@@ -18,6 +18,7 @@ interface PickerState {
   view: PickerView;
 }
 
+/** 생년월일의 연·월·일을 고른다. 확인 시점에 유효한 날짜만 부모에 전달하고 취소하면 이전 값을 유지한다. */
 export function BirthDateField({ value, onChange, disabled = false, error }: {
   value: string;
   onChange: (value: string) => void;
@@ -45,6 +46,7 @@ export function BirthDateField({ value, onChange, disabled = false, error }: {
     onChange(result);
     close();
   };
+  // 월이나 연도를 바꿀 때는 새 달에 없는 날짜와 허용 범위를 보정한 뒤 그리드를 이동한다.
   const selectMonth = (year: number, month: number, view: PickerView) => {
     setPicker(current => current && ({ ...current, view, date: changedBirthDateMonth(current.date, year, month, current.maximum) }));
   };

@@ -2,6 +2,7 @@ import { useRouter } from "expo-router";
 
 import { AppHeader, Button, InfoCard, PageHeading, Screen } from "@/ui/components";
 
+/** 열 수 없는 앱 경로에서 안내를 표시하고 채팅 탭으로 돌아가는 동작을 제공한다. */
 export default function NotFoundScreen() {
   const router = useRouter();
 

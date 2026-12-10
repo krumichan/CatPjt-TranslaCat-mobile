@@ -24,6 +24,7 @@ function Choice({ label, description, selected, disabled, onPress }: {
   </Pressable>;
 }
 
+// 읽기 전용 상태와 현재 값을 반영한 설정 스위치를 표시한다. 허용된 전환만 부모 콜백으로 전달한다.
 function SettingToggle({ label, description, checked, disabled, onChange }: {
   label: string; description: string; checked: boolean; disabled: boolean; onChange: (value: boolean) => void;
 }) {
@@ -34,6 +35,7 @@ function SettingToggle({ label, description, checked, disabled, onChange }: {
   </View>;
 }
 
+/** 방 ID와 현재 계정에 맞춰 AI 설정을 연다. 상태 세대가 바뀌면 편집 초안이나 삭제 확인이 남지 않게 자식 화면을 다시 만든다. */
 export default function AiRoomScreen({ roomId }: { roomId: string }) {
   const auth = useAuth();
   let valid = true;
@@ -45,6 +47,7 @@ export default function AiRoomScreen({ roomId }: { roomId: string }) {
     roomId={roomId} valid={valid} authStatus={auth.status} ai={ai} />;
 }
 
+// 참여·관리 자격과 화면 수명을 기준으로 설정·편집·삭제 UI를 표시한다. 저장 요청은 해당 세대에서 활성 상태일 때만 가능하다.
 function AiRoomContent({ roomId, valid, authStatus, ai }: {
   roomId: string; valid: boolean; authStatus: ReturnType<typeof useAuth>["status"]; ai: ReturnType<typeof useAiRoom>;
 }) {
@@ -58,6 +61,7 @@ function AiRoomContent({ roomId, valid, authStatus, ai }: {
   const disabled = !active || state.loading || state.busy || state.uncertain || !canManage;
   const back = () => router.replace(valid ? `/chat/${roomId}` : "/");
 
+  // 유효한 방 링크와 로그인 없이 들어왔으면 관리 화면을 열기 전에 탐색 안내를 반환한다.
   if (!valid || authStatus !== "signedIn") return <Screen>
     <BackButton onPress={back} />
     <PageHeading title={!valid ? "대화방 링크를 확인해 주세요" : "로그인이 필요해요"}
@@ -65,6 +69,7 @@ function AiRoomContent({ roomId, valid, authStatus, ai }: {
     {valid && <Button label="로그인" onPress={() => router.push("/sign-in")} />}
   </Screen>;
 
+  // 편집을 열 때 현재 권한 세대에 초안을 묶어 소켓이나 재조회로 권한이 바뀐 뒤 다시 제출할 수 없게 한다.
   const openEditor = (member: AiMember | null) => {
     // 현재 관리 권한을 다시 확인한 뒤 해당 revision의 초안만 편집한다.
     if (disabled || !isActive() || controller.current?.getState().revision !== state.revision) return;

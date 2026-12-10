@@ -5,11 +5,18 @@ import { colors } from "@/ui/theme";
 
 import { useNotificationPreference } from "./useNotificationPreference";
 
+/** 계정 전체 푸시 또는 방별 무음 값을 표시한다. 조회·저장·재확인이 필요한 동안 토글 입력을 잠근다. */
 export function NotificationPreferenceControl({ roomId, disabled = false }: { roomId?: string; disabled?: boolean }) {
   const preference = useNotificationPreference(roomId, !disabled);
   const { state } = preference;
   const title = roomId ? "이 방 무음" : "전체 푸시 알림";
-  const locked = disabled || !preference.available || state.loading || state.saving || state.uncertain || state.value === null;
+  // 확인된 서버 값이 있을 때만 반대 값을 요청해, 조회 중인 값을 기본값으로 잘못 저장하지 않게 한다.
+  const locked = disabled
+    || !preference.available
+    || state.loading
+    || state.saving
+    || state.uncertain
+    || state.value === null;
   const label = state.value === null ? "확인 전" : roomId ? state.value ? "무음" : "알림 받기" : state.value ? "켜짐" : "꺼짐";
 
   return <View style={styles.body}>

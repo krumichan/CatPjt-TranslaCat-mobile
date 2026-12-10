@@ -9,6 +9,7 @@ import { publishAttentionChange } from "@/notifications/attention-changes";
 
 import { invitationKeys } from "./queries";
 
+/** 활성 로그인과 앱 상태에 맞춰 공개 채팅 초대 수신을 구독한다. 이벤트는 해당 계정의 서버 조회를 다시 요청하는 신호로 사용한다. */
 export function useOpenInvitationSync() {
   const { sessionKey, status, isCurrentSession, accessToken } = useAuth();
   const client = useQueryClient();
@@ -42,6 +43,8 @@ export function useOpenInvitationSync() {
         }
       });
     };
+
+    // 앱이 다시 보일 때 조회와 연결을 열고, 백그라운드에서는 이전 세션의 대기 작업을 닫는다.
     connect();
     const subscription = AppState.addEventListener("change", state => {
       if (state === "active") connect();

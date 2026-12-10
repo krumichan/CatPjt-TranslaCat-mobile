@@ -2,10 +2,13 @@ import { useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AppState } from "react-native";
 
+/** 화면 포커스와 앱 활성 상태를 함께 감지한다. isActive는 다음 React 렌더를 기다리지 않고 실제 화면 수명을 검사한다. */
 export function useActivityGate() {
   const [focused, setFocused] = useState(false);
   const [active, setActive] = useState(AppState.currentState === "active");
   const focusRef = useRef(false);
+
+  // 포커스 콜백에서 ref를 먼저 갱신해 연결과 읽음 타이머가 그 즉시 상태 전환을 확인할 수 있게 한다.
   useFocusEffect(useCallback(() => {
     focusRef.current = true;
     setFocused(true);

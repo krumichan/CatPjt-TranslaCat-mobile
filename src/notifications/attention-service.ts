@@ -10,6 +10,7 @@ export type NotificationAttention = {
 
 export const attentionKey = (sessionKey: string | null) => ["notification-attention", sessionKey] as const;
 
+/** 안읽음 집계를 검증한다. 방 수가 메시지 수를 넘거나 전체 수가 메시지와 활동의 합과 다르면 계약 오류를 던진다. */
 export function parseNotificationAttention(value: unknown): NotificationAttention {
   const dto = record(value);
   const summary = {
@@ -18,6 +19,8 @@ export function parseNotificationAttention(value: unknown): NotificationAttentio
     unreadActivityCount: count(dto.unreadActivityCount),
     totalAttentionCount: count(dto.totalAttentionCount),
   };
+
+  // 필드별 숫자 검증을 먼저 끝낸 뒤 서로 함께 성립해야 할 합계와 방 수를 확인한다.
   if (summary.unreadChatRoomCount > summary.unreadChatMessageCount
     || summary.unreadChatMessageCount + summary.unreadActivityCount !== summary.totalAttentionCount) {
     throw new ChatContractError();
@@ -25,8 +28,10 @@ export function parseNotificationAttention(value: unknown): NotificationAttentio
   return summary;
 }
 
+/** 세션 API의 알림 요약 조회를 구성한다. 호출자가 지정한 제한 시간은 자격 복원과 네트워크 대기를 함께 포함한다. */
 export function createAttentionService(api: ReturnType<typeof createApiClient>, timeoutMs = 15000) {
   return {
+    /** 조회를 취소하거나 제한 시간을 넘기면 오류를 반환한다. 현재 요청으로 받아 검증한 서버 집계만 반환한다. */
     async summary(signal?: AbortSignal): Promise<NotificationAttention> {
       const cancellation = new AbortController();
       let timer: ReturnType<typeof setTimeout> | undefined;
@@ -43,6 +48,8 @@ export function createAttentionService(api: ReturnType<typeof createApiClient>, 
           if (cancellation.signal.aborted) throw new ApiError(0, "REQUEST_ABORTED");
           return api.request("/chat/notifications/summary", { signal: cancellation.signal });
         })]);
+
+        // 전송이 종료되기 직전에 취소됐을 수 있어 결과를 채택하기 전에 한 번 더 상태를 확인한다.
         if (cancellation.signal.aborted) throw new ApiError(0, "REQUEST_ABORTED");
         return parseNotificationAttention(value);
       } finally {

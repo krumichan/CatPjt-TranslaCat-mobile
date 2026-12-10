@@ -6,6 +6,7 @@ import { colors } from "@/ui/theme";
 const wordmark = require("../../assets/brand/translacat-wordmark-light.png");
 const catIcon = require("../../assets/brand/translacat-icon.png");
 
+/** 요청 너비에서 기존 로고를 표시한다. 실제 배치 폭을 사용해 투명 여백과 다크 모드의 문자 영역을 계산한다. */
 export function BrandWordmark({ width = 176 }: { width?: number }) {
   const [frameWidth, setFrameWidth] = useState(width);
 
@@ -36,6 +37,7 @@ export function BrandWordmark({ width = 176 }: { width?: number }) {
   );
 }
 
+/** 아이콘용 고양이 마크를 요청 크기로 그린다. 내부 이미지 대신 바깥 컨테이너가 접근성 이름을 제공한다. */
 export function BrandMark({ small = false }: { small?: boolean }) {
   return (
     <View

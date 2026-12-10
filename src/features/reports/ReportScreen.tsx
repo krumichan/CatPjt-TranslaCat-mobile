@@ -11,6 +11,7 @@ import { colors } from "@/ui/theme";
 import { createReportController, emptyReportState } from "./controller";
 import { createReportService, reportReasons, type ReportReason, type ReportTarget } from "./service";
 
+/** 확인된 신고 대상의 사유와 상세를 받아 현재 계정 컨트롤러에 전달한다. 접수 확인은 같은 대상과 동의에만 적용한다. */
 export default function ReportScreen({ roomId, target }: { roomId: string; target: ReportTarget | null }) {
   const router = useRouter();
   const { api, status, sessionKey, isCurrentSession } = useAuth();
@@ -19,6 +20,7 @@ export default function ReportScreen({ roomId, target }: { roomId: string; targe
   const [detail, setDetail] = useState("");
   const [state, setState] = useState(emptyReportState);
   const controller = useRef<ReturnType<typeof createReportController> | null>(null);
+  // 방 또는 로그인 경계가 바뀔 때 이전 입력의 접수 요청을 해제하고 활성 화면의 상태만 갱신한다.
   useEffect(() => {
     let alive = true;
     const service = createReportService(api);
@@ -34,7 +36,12 @@ export default function ReportScreen({ roomId, target }: { roomId: string; targe
     };
   }, [api, isCurrentSession, sessionKey, isActive, roomId]);
   useEffect(() => { if (active) controller.current?.resume(); else controller.current?.pause(); }, [active]);
-  const locked = !active || status !== "signedIn" || state.pending || state.uncertain || !!state.confirmation || !!state.receipt;
+  const locked = !active
+    || status !== "signedIn"
+    || state.pending
+    || state.uncertain
+    || !!state.confirmation
+    || !!state.receipt;
   return <Screen>
     <BackButton onPress={() => router.canGoBack() ? router.back() : router.replace("/")} />
     <PageHeading title={target?.targetType === "MEMBER" ? "참여자 신고" : "메시지 신고"} description="운영자가 내용을 확인하고 처리 결과를 기록해요." />

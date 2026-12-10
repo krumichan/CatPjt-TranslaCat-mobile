@@ -10,6 +10,7 @@ import { ConfirmationDialog, type ManagementConfirmation } from "@/features/room
 
 import { useOpenProfile } from "./useOpenProfile";
 
+/** 현재 오픈채팅방의 사진·초안과 처리 상태를 표시한다. 삭제 확인은 같은 멤버의 같은 사진에만 유효하다. */
 export default function OpenProfileScreen({ roomId }: { roomId: string }) {
   const auth = useAuth();
   const router = useRouter();
@@ -19,6 +20,8 @@ export default function OpenProfileScreen({ roomId }: { roomId: string }) {
   const busy = state.pending !== null;
   const disabled = !profile.available || !state.ready || busy || !!state.uncertain;
   const back = () => router.canGoBack() ? router.back() : router.replace({ pathname: "/chat/[roomId]", params: { roomId } });
+
+  // 현재 활성 상태와 서버 사진을 꺼낸 뒤 삭제 확인의 범위를 만든다. 대상이 바뀌면 예전 확인을 재사용하지 않는다.
   const confirmationScope = profile.available
     ? `${state.profile?.openChatMemberId}:${state.profile?.profileImageUrl ?? "default"}` : "inactive";
   const [renderedScope, setRenderedScope] = useState(confirmationScope);

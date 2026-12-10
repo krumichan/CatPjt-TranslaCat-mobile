@@ -7,6 +7,7 @@ import { SupportInquiryComposer, SupportInquiryDetail, SupportInquiryList } from
 import { supportStyles as styles } from "./support-styles";
 import type { SupportWorkspace } from "./useSupportWorkspace";
 
+/** 작성·상세·목록에 공통 확인 UI를 제공한다. 접수 결과를 알 수 없는 상태에서는 서버 상태 재확인을 안내한다. */
 export function SupportWorkspaceView({ workspace }: { workspace: SupportWorkspace }) {
   const { state, busy, locked, writing, detail, confirmation, setWriting, setConfirmation, support, submit } = workspace;
 

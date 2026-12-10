@@ -6,6 +6,7 @@ import { TabIcon, type IconKind } from "@/ui/TabIcon";
 import { colors } from "@/ui/theme";
 import { useNotifications } from "@/notifications/NotificationProvider";
 
+// 선택 상태에 맞는 아이콘 색과 강조를 적용한다. 탐색에서 받은 색 문자열이 있으면 우선 사용한다.
 function NavigationIcon({ kind, color, focused }: { kind: IconKind; color: ColorValue | null; focused: boolean }) {
   const iconColor = typeof color === "string" ? color : focused ? colors.chat : colors.muted;
   return (
@@ -15,6 +16,7 @@ function NavigationIcon({ kind, color, focused }: { kind: IconKind; color: Color
   );
 }
 
+/** 앱 하단 탐색과 채팅 알림 수를 표시한다. 표시 언어와 시스템 글자 크기에 맞춰 필요한 탭 높이를 확보한다. */
 export default function TabsLayout() {
   const { attentionCount } = useNotifications();
   const insets = useSafeAreaInsets();

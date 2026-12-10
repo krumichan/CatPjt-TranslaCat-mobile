@@ -9,6 +9,7 @@ interface TabIconProps {
   color?: ColorValue;
 }
 
+/** 탭 이름에 맞는 도형을 그린다. 탭의 접근성 이름은 상위 탐색 요소가 제공한다. */
 export function TabIcon({ kind, color }: TabIconProps) {
   const iconColor = color ?? colors.faint;
   const stroke = { borderColor: iconColor };

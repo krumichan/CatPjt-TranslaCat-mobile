@@ -55,6 +55,7 @@ export class AuthSession {
   private onBoundary: () => void;
   private onReleaseSession: (accessToken: string, sessionKey: string) => Promise<void>;
 
+  /** 기기 저장소와 인증 전송, 화면 경계·이전 계정 해제 콜백을 연결한다. 생성자는 복원 요청을 시작하지 않는다. */
   constructor(storage: SessionStorage, transport: SessionTransport, now: () => number = Date.now,
     onBoundary: () => void = () => { }, onReleaseSession: (accessToken: string, sessionKey: string) => Promise<void> = async () => { }) {
     this.storage = storage;
@@ -74,6 +75,7 @@ export class AuthSession {
     return () => { this.listeners.delete(listener); };
   };
 
+  // 계정 경계가 바뀌면 기존 화면 자원을 먼저 정리하고, 현재 세대가 담긴 상태를 저장한 뒤 구독자에게 알린다.
   private publish(next: Omit<SessionSnapshot, "boundaryGeneration">) {
     if (this.snapshot.sessionKey !== next.sessionKey) this.onBoundary();
     this.snapshot = { ...next, boundaryGeneration: this.generation };
@@ -90,6 +92,7 @@ export class AuthSession {
     return next;
   }
 
+  // 메모리의 자격과 갱신 참조를 비운 뒤 로그아웃 상태를 공개한다. 기기 자격 삭제와 서버 로그아웃은 호출자가 처리한다.
   private invalidate(error: string | null = null, canRetryRestore = false) {
     this.credentials = null;
     this.refreshFlight = null;
@@ -115,6 +118,7 @@ export class AuthSession {
     });
   }
 
+  // 캡처한 자격의 부가 등록과 서버 세션을 정리한다. 같은 자격을 동시에 정리하면 같은 작업을 반환한다.
   private cleanupCaptured(captured: CapturedCleanup, sessionKey: string | null): Promise<void> {
     // 부가 등록은 경계가 바뀌기 전에 캡처한다. 겹친 정리는 같은 자격의 요청을 공유한다.
     if (captured.flight) return captured.flight;
@@ -124,6 +128,8 @@ export class AuthSession {
       try { release = this.onReleaseSession(captured.credentials.accessToken, sessionKey).catch(() => { }); }
       catch { /* 부가 정리가 실패해도 sid 폐기는 독립적으로 진행한다. */ }
     }
+
+    // 이미 로그인한 새 계정과 무관하게, 폐기 요청에 필요한 기존 계정의 자격만 갱신한다.
     const refreshCaptured = async () => {
       const credentials = captured.credentials;
       const pair = validatePair(await this.transport.refresh(credentials.refreshToken), credentials.publicId);
@@ -152,6 +158,8 @@ export class AuthSession {
         await this.transport.logout(token);
       }
     })();
+
+    // 부가 해제와 서버 폐기가 모두 끝난 경우만 다음 경계에서 재시도할 목록에서 지운다.
     const flight = Promise.all([release, revoke]).then(() => { this.pendingCleanups.delete(captured); });
     captured.flight = flight;
     void flight.catch(() => {
@@ -161,6 +169,7 @@ export class AuthSession {
     return flight;
   }
 
+  // 상태를 비우기 전에 활성 자격과 이전 실패를 모아, 호출자가 기다리거나 실패를 관측할 작업을 반환한다.
   private captureCleanups(): Promise<void>[] {
     const current = this.credentials;
     const captured = new Set(this.pendingCleanups);
@@ -170,6 +179,8 @@ export class AuthSession {
       this.capturedCleanups.set(current, currentCleanup);
       captured.add(currentCleanup);
     }
+
+    // 현재 화면의 키는 활성 자격에서만 사용한다. 이전 실패를 재시도하면서 새 화면의 등록을 지우지 않는다.
     return Array.from(captured, cleanup => this.cleanupCaptured(
       cleanup, cleanup === currentCleanup ? this.snapshot.sessionKey : null,
     ));
@@ -217,6 +228,7 @@ export class AuthSession {
     }
   };
 
+  /** 사용자 입력으로 로그인하고, 프로필 확인과 기기 저장이 끝나면 완료한다. 인증·저장 오류는 호출자에게 전달한다. */
   signIn = async (email: string, password: string): Promise<void> => {
     await this.signInExternal(() => this.transport.login(email.trim(), password), email.trim());
   };
