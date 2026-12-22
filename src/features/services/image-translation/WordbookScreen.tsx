@@ -1,6 +1,9 @@
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useLocalSearchParams } from "expo-router";
-import { useState } from "react";
+import { useLocalSearchParams, useRouter } from "expo-router";
+import { TextInput } from "react-native";
+import { useAppTheme } from "@/ui/ThemeProvider";
+import { matchingWords } from "./wordSearch";
+import { useRef, useState } from "react";
 
 import { ApiError } from "@/api/client";
 import { useAuth } from "@/auth/AuthProvider";
@@ -15,11 +18,12 @@ import { normalizeWord, validWord } from "./wordForm";
 
 /** 현재 로그인 계정의 단어장 목록을 열고, 저장 직후에는 요청한 항목을 먼저 보여 준다. */
 export default function WordbookScreen() {
+  // 딥링크에서 항목 식별자가 유효한 경우에만 상세 화면을 먼저 연다.
   const { entryId } = useLocalSearchParams<{ entryId?: string }>();
   const initial = typeof entryId === "string" && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(entryId) ? entryId : null;
   const { t } = useAppLanguage();
   return (
-    <ServicePage title={t("내 단어장", "マイ単語帳")}
+    <ServicePage scene="words" title={t("내 단어장", "マイ単語帳")}
       description={t("저장한 표현을 다시 보고 복습하세요.", "保存した表現を読み返して復習できます。")}>
       <WordbookFlow key={initial ?? ""} initial={initial} />
     </ServicePage>
@@ -30,19 +34,47 @@ export default function WordbookScreen() {
 function WordbookFlow({ initial }: { initial: string | null }) {
   const { t } = useAppLanguage();
   const { api, sessionKey } = useAuth();
+  const client = useQueryClient();
   const [pair, setPair] = useState<LanguagePair | null>(null);
   const [selected, setSelected] = useState(initial);
+  const { colors } = useAppTheme();
+  const router = useRouter();
+  const [keyword, setKeyword] = useState("");
+  const [hidden, setHidden] = useState(false);
   const [reviewId, setReviewId] = useState<string | null>(null);
+  const lastReset = useRef<string | null>(null);
+  const queryKey = ["services", sessionKey, "wordbook", pair?.sourceLanguage ?? "all"] as const;
   const query = useInfiniteQuery({
-    queryKey: ["services", sessionKey, "wordbook", pair?.sourceLanguage ?? "all"],
+    queryKey,
     initialPageParam: null as string | null,
     queryFn: ({ signal, pageParam }) => listWords(api, signal, pair, pageParam),
     getNextPageParam: page => page.nextCursor ?? undefined,
     retry: false,
   });
   const entries = Array.from(new Map(query.data?.pages.flatMap(page => page.items.map(item => [item.id, item] as const))).values());
+  const matches = matchingWords(entries, keyword);
   const reviewIndex = entries.findIndex(item => item.id === reviewId);
   const current = entries[reviewIndex];
+
+  // 다음 페이지의 구버전 커서만 한 번 폐기한다. 같은 계정·필터의 목록을 첫 페이지부터 다시 읽는다.
+  async function loadMore() {
+    const cursor = query.data?.pages.at(-1)?.nextCursor;
+    if (!cursor || query.isFetchingNextPage) return;
+
+    await query.fetchNextPage({ cancelRefetch: false });
+    const failure = client.getQueryState(queryKey)?.error;
+    const resetKey = JSON.stringify([sessionKey, pair?.sourceLanguage, cursor]);
+    if (
+      !(failure instanceof ApiError)
+      || failure.status !== 400
+      || failure.serverCode !== "INVALID_INPUT"
+      || lastReset.current === resetKey
+    ) return;
+
+    // 재설정 전에 사용한 커서를 표시해 같은 오류에서 초기 페이지 요청을 반복하지 않게 한다.
+    lastReset.current = resetKey;
+    await client.resetQueries({ queryKey, exact: true });
+  }
 
   if (selected) return <EntryDetail key={selected} id={selected} open={setSelected} close={() => setSelected(null)} />;
   if (reviewId && current) {
@@ -53,7 +85,7 @@ function WordbookFlow({ initial }: { initial: string | null }) {
         position={reviewIndex + 1}
         length={entries.length}
         next={entries[reviewIndex + 1] ? () => setReviewId(entries[reviewIndex + 1].id) : undefined}
-        loadMore={query.hasNextPage ? () => void query.fetchNextPage() : undefined}
+        loadMore={query.hasNextPage ? () => void loadMore() : undefined}
         loading={query.isFetchingNextPage}
         close={() => setReviewId(null)}
       />
@@ -65,16 +97,31 @@ function WordbookFlow({ initial }: { initial: string | null }) {
       <ServiceCard>
         <ServiceText heading>{t("언어 방향", "翻訳方向")}</ServiceText>
         <PairButtons allowAll selected={pair} choose={setPair} />
-        {entries.length > 0 && <Button label={t("복습 시작", "復習を始める")} onPress={() => setReviewId(entries[0].id)} />}
+        {entries.length > 0 && <>
+          <TextInput value={keyword} onChangeText={setKeyword} autoCorrect={false}
+            placeholder={t("불러온 표현에서 검색", "読み込んだ表現を検索", " / ")}
+            accessibilityLabel={t("불러온 표현에서 검색", "読み込んだ表現を検索")}
+            placeholderTextColor={colors.faint} clearButtonMode="while-editing"
+            style={{ minHeight: 46, paddingHorizontal: 14, borderRadius: 14, backgroundColor: colors.background, color: colors.ink }} />
+          <Button label={hidden ? t("뜻 표시", "意味を表示") : t("뜻 가리기", "意味を隠す")}
+            secondary onPress={() => setHidden(!hidden)} />
+          <Button label={t("전체 복습 시작", "すべて復習する")} onPress={() => setReviewId(entries[0].id)} />
+        </>}
       </ServiceCard>
       <RequestState pending={query.isPending} error={query.error} retry={() => void query.refetch()} />
-      {!query.isPending && !query.error && entries.length === 0 && <ServiceCard><ServiceText>{t("저장한 표현이 없어요.", "保存した表現はありません。")}</ServiceText></ServiceCard>}
-      {entries.map(entry => (
+      {!query.isPending && !query.error && entries.length === 0 && <ServiceCard>
+        <ServiceText>{t("저장한 표현이 없어요.", "保存した表現はありません。")}</ServiceText>
+        <Button label={t("사진에서 표현 찾기", "写真から表現を探す")} onPress={() => router.push("/image-translation")} />
+      </ServiceCard>}
+      {!!entries.length && !matches.length && <ServiceText>
+        {t("불러온 표현 중 일치하는 항목이 없어요.", "読み込んだ表現に一致する項目がありません。")}
+      </ServiceText>}
+      {matches.map(entry => (
         <ActionRow key={entry.id} title={entry.sourceText}
-          description={entry.targetText + " · " + pairText(entry, t)} onPress={() => setSelected(entry.id)} />
+          description={hidden ? pairText(entry, t) : entry.targetText + " · " + pairText(entry, t)} onPress={() => setSelected(entry.id)} />
       ))}
       {query.hasNextPage && <Button label={t("더 보기", "もっと見る")} secondary
-        disabled={query.isFetchingNextPage} onPress={() => void query.fetchNextPage()} />}
+        disabled={query.isFetchingNextPage} onPress={() => void loadMore()} />}
     </>
   );
 }
@@ -98,6 +145,7 @@ function EntryDetail({ id, open, close }: { id: string; open: (id: string) => vo
   // 기존 버전을 조건으로 수정하고 서버가 확정한 응답으로 목록과 상세를 동기화한다.
   async function updateWord() {
     if (!edit || !validWord(edit.draft)) return;
+
     await command.run((api, signal) => replaceWord(api, signal, edit.base, normalizeWord(edit.draft)), result => {
       client.setQueryData(queryKey, result);
       void client.invalidateQueries({ queryKey: ["services", sessionKey, "wordbook"], refetchType: "inactive" });
@@ -108,6 +156,7 @@ function EntryDetail({ id, open, close }: { id: string; open: (id: string) => vo
   // 삭제 응답이 확인되면 현재 화면을 닫고 목록에서 최신 항목을 다시 읽는다.
   async function removeWord() {
     if (!entry) return;
+
     await command.run((api, signal) => deleteWord(api, signal, entry), () => {
       close();
       client.removeQueries({ queryKey, exact: true });
@@ -189,6 +238,7 @@ function ReviewCard({ entry, position, length, next, loadMore, loading, close }:
   loadMore?: () => void; loading: boolean; close: () => void;
 }) {
   const { t } = useAppLanguage();
+  // 카드 인스턴스마다 공개 상태를 새로 만들고, 다음 항목이 없을 때 필요한 경우에만 추가 조회를 요청한다.
   const [revealed, setRevealed] = useState(false);
   return (
     <ServiceCard>

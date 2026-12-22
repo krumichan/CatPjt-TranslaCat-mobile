@@ -21,12 +21,13 @@ import { normalizeWord, textLength, validWord } from "./wordForm";
 /** 서비스 화면에서 현재 로그인 계정의 이미지 번역을 연다. */
 export default function ImageTranslationScreen() {
   const { t } = useAppLanguage();
+  // 지원되는 일회용 공유 ID만 가져오기 대상으로 넘긴다. 잘못된 링크에서도 일반 사진 선택은 사용할 수 있다.
   const { shareId } = useLocalSearchParams<{ shareId?: string }>();
   const shared = typeof shareId === "string" && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(shareId) ? shareId : null;
   return (
-    <ServicePage
+    <ServicePage scene="photo"
       title={t("이미지 번역", "画像翻訳")}
-      description={t("촬영하거나 스크린샷을 골라 읽고 싶은 표현을 번역하세요.", "撮影するかスクリーンショットを選び、読みたい表現を翻訳できます。")}
+      description={t("촬영하거나 사진을 고르세요.", "撮影するか、写真を選べます。")}
     >
       <ImageTranslationFlow key={shared ?? ""} shared={shared} />
     </ServicePage>
@@ -42,6 +43,8 @@ function ImageTranslationFlow({ shared }: { shared: string | null }) {
   const [shareOpened, setShareOpened] = useState(false);
   const [shareInbox, setShareInbox] = useState<SharedImageNotice[]>([]);
   const { photo, ocr, sourceText: original, targetText, selectedRegion, busy, error } = flow;
+
+  // 서버·기기 인식 좌표를 보정된 표시 이미지에 맞춘다. 원문이 검증 길이 안일 때만 번역을 요청한다.
   const region = ocr?.result.regions.find(item => item.segmentId === selectedRegion);
   const highlighted = ocr && region ? regionOnImage(ocr.result, region.polygon, ocr.crop.area, ocr.crop) : null;
   const translationReady = textLength(original) > 0 && textLength(original) <= 500;

@@ -24,7 +24,7 @@ type PendingTranslation = {
   abort: AbortController;
 };
 
-/** 앱에 표시할 현재 세션과 언어 방향을 선택한다. */
+/** 경로의 원문 언어로 실시간 번역 세션을 연다. 지원되는 언어가 아니면 기본 방향을 사용한다. */
 export default function LiveCameraScreen() {
   const { t } = useAppLanguage();
   const { sourceLanguage } = useLocalSearchParams<{ sourceLanguage?: string }>();
@@ -100,7 +100,8 @@ function LiveCameraSession({ pair }: { pair: LanguagePair }) {
 
   useEffect(() => {
     if (!active) return;
-    refreshDisplay();
+
+    // 첫 표시는 현재 세대의 카메라 상태 이벤트가 맡고 타이머는 이후 만료만 확인한다.
     const expiryTimer = setInterval(refreshDisplay, 100);
     return () => {
       clearInterval(expiryTimer);
@@ -108,13 +109,14 @@ function LiveCameraSession({ pair }: { pair: LanguagePair }) {
     };
   }, [active, clearScope, refreshDisplay]);
 
-  // 사용자가 전송 안내를 읽고 시작한 경우에만 카메라 권한을 요청한다.
+  // 사용자 동작으로 카메라 권한을 요청한다. 허가되면 이전 관측을 폐기한 뒤 새 미리보기를 준비한다.
   async function start(): Promise<void> {
     setRequestingPermission(true);
     try {
       const next = await requestLiveCameraPermission();
       setPermission(next);
       if (next === "granted") {
+        // 새 카메라가 열리기 전에 이전 안정 영역과 취소 가능한 번역 요청을 초기화한다.
         clearScope();
         setCameraState("paused");
         setStarted(true);
@@ -126,10 +128,12 @@ function LiveCameraSession({ pair }: { pair: LanguagePair }) {
     }
   }
 
-  // 네이티브 미리보기의 현재 실행 세대와 이전 관측의 폐기 시점을 적용한다.
+  // 현재 카메라의 상태 이벤트를 반영한다. 비활성 화면이나 더 오래된 실행 세대의 이벤트는 버린다.
   function acceptStatus(event: LiveCameraStatus): void {
     if (!active || event.epoch < nativeEpoch.current) return;
+
     nativeEpoch.current = event.epoch;
+    // 실제 프레임을 받는 상태와 세대를 함께 기록해 새 미리보기의 프레임만 번역 후보로 받는다.
     readyEpoch.current = event.state === "ready" || event.state === "limited" ? event.epoch : null;
     policy.changeEpoch(event.epoch);
     setCameraState(event.state);
@@ -139,6 +143,7 @@ function LiveCameraSession({ pair }: { pair: LanguagePair }) {
   // 최신 안정 프레임을 번역하되 이전 요청이 끝나기 전에는 새 요청을 보내지 않는다.
   function acceptFrame(frame: LiveObservation): void {
     if (!active || readyEpoch.current !== frame.epoch || !isCurrentSession(sessionKey)) return;
+
     policy.observe(frame, performance.now());
     refreshDisplay();
     if (pending.current) return;
@@ -146,6 +151,7 @@ function LiveCameraSession({ pair }: { pair: LanguagePair }) {
     // 서비스 API가 응답 요청 ID를 검증하고 화면 정책이 관측 세대와 수명을 추가로 검증한다.
     const request = policy.begin(randomUUID(), performance.now());
     if (!request) return;
+
     const job = { request, abort: new AbortController() };
     pending.current = job;
     refreshDisplay();
@@ -215,13 +221,15 @@ function LiveCameraSession({ pair }: { pair: LanguagePair }) {
   );
 }
 
-// 카메라 상태를 화면에 표시하고 번역 문구와 같이 읽힐 수 있게 한다.
+// 카메라 수명과 번역 상태의 현재 안내를 표시한다. 장치 중단·권한 관련 메시지를 번역 진행 상태보다 우선한다.
 function LiveStatus({ cameraState, display }: { cameraState: LiveCameraStatus["state"]; display: LiveDisplay | null }) {
   const { t } = useAppLanguage();
   if (cameraState === "heat") return <ServiceText>{t("기기가 뜨거워 미리보기를 잠시 중지했어요.", "端末が熱いため一時停止しました。")}</ServiceText>;
   if (cameraState === "unsupportedLanguage") return <ServiceText>{t("이 기기의 실시간 OCR이 이 언어를 지원하지 않아요.", "この端末のリアルタイムOCRはこの言語に対応していません。")}</ServiceText>;
   if (cameraState === "failed" || cameraState === "unavailable") return <ServiceText>{t("카메라를 열 수 없어요. 사진 번역을 이용해 주세요.", "カメラを開けません。写真翻訳をご利用ください。")}</ServiceText>;
   if (cameraState === "paused") return <ServiceText>{t("카메라를 준비하고 있어요.", "カメラを準備しています。")}</ServiceText>;
+
+  // 카메라가 사용 가능할 때는 현재 글자와 함께 보여 줄 번역 진행·네트워크 상태를 선택한다.
   if (display?.status === "network") return <ServiceText>{t("연결을 확인해 주세요. 원문은 계속 볼 수 있어요.", "接続を確認してください。原文は引き続き確認できます。")}</ServiceText>;
   if (display?.status === "working") return <ServiceText>{t("번역하는 중", "翻訳中")}</ServiceText>;
   if (display?.status === "steady") return <ServiceText>{t("글자에 초점을 맞추고 잠시 멈춰 주세요.", "文字にピントを合わせて少し止めてください。")}</ServiceText>;
