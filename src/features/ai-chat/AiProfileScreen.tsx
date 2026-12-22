@@ -7,13 +7,15 @@ import { useAuth } from "@/auth/AuthProvider";
 import { wireId } from "@/domain/chat/contracts";
 import { useActivityGate } from "@/realtime/useActivity";
 import { BackButton, Button, PageHeading, Screen, StatusBadge } from "@/ui/components";
-import { colors } from "@/ui/theme";
+import { createThemedStyles, useAppTheme } from "@/ui/ThemeProvider";
 
 import { visibleAiProfile } from "./access";
 import { aiErrorMessage } from "./controller";
 import { createAiService, type AiService } from "./service";
 
+/** 방·구성원 ID를 검증하고 로그인한 활성 화면에서 공개 AI 프로필을 표시한다. 계정·방·새로고침이 바뀌면 새 조회를 시작한다. */
 export default function AiProfileScreen({ roomId, memberId }: { roomId: string; memberId: string }) {
+  const styles = useStyles();
   const auth = useAuth();
   const router = useRouter();
   const { active, isActive } = useActivityGate();
@@ -34,9 +36,12 @@ export default function AiProfileScreen({ roomId, memberId }: { roomId: string; 
   </Screen>;
 }
 
+// 현재 세션과 화면 수명 안에서 공개 프로필을 조회한다. 조회가 끝난 뒤에도 같은 상태일 때만 프로필과 멘션 동작을 열어 준다.
 function AiProfileBody({ service, roomId, memberId, sessionKey, isActive, onRefresh }: {
   service: AiService; roomId: string; memberId: string; sessionKey: string; isActive: () => boolean; onRefresh: () => void;
 }) {
+  const styles = useStyles();
+  const { colors } = useAppTheme();
   const { isCurrentSession } = useAuth();
   const router = useRouter();
   const [value, setValue] = useState<Awaited<ReturnType<typeof visibleAiProfile>> | null>(null);
@@ -47,6 +52,8 @@ function AiProfileBody({ service, roomId, memberId, sessionKey, isActive, onRefr
     // 부모가 활성화한 수명을 이어받아 첫 요청도 차단되지 않도록 한다.
     // 비활성 전환과 계정 교체는 렌더 시점보다 현재 수명으로 먼저 확인한다.
     if (!isActive() || !isCurrentSession(sessionKey)) return;
+
+    // 현재 로그인과 활성 상태를 확인한 후 요청을 만들고, 화면 전환은 늦게 돌아온 응답을 무효화한다.
     const abort = new AbortController();
     let alive = true;
     const current = () => alive && isActive() && isCurrentSession(sessionKey);
@@ -54,6 +61,7 @@ function AiProfileBody({ service, roomId, memberId, sessionKey, isActive, onRefr
       if (current()) setValue(result);
     }).catch((failure: unknown) => {
       if (!current()) return;
+
       setError(failure instanceof ApiError && failure.code === "AI_PROFILE_PRIVATE"
         ? "이 방의 AI 프로필은 비공개예요." : aiErrorMessage(failure));
     }).finally(() => { if (current()) setLoading(false); });
@@ -76,11 +84,11 @@ function AiProfileBody({ service, roomId, memberId, sessionKey, isActive, onRefr
   </>;
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(colors => StyleSheet.create({
   card: { borderWidth: 1, borderColor: colors.line, borderRadius: 24, backgroundColor: colors.surface, padding: 24, gap: 16, marginBottom: 20 },
   avatar: { backgroundColor: colors.chatSoft, width: 70, height: 70, borderRadius: 24, alignItems: "center", justifyContent: "center" },
   avatarLabel: { color: colors.chat, fontSize: 24, fontWeight: "800" },
   name: { color: colors.ink, fontSize: 23, lineHeight: 32, fontWeight: "700" },
   copy: { color: colors.muted, fontSize: 15, lineHeight: 25 },
   error: { color: colors.danger, fontSize: 14, lineHeight: 23, marginBottom: 20 },
-});
+}));

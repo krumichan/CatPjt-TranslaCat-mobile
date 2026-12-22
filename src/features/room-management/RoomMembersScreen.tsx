@@ -4,16 +4,19 @@ import { ActivityIndicator, Text, View } from "react-native";
 
 import { useAuth } from "@/auth/AuthProvider";
 import { BackButton, Button, PageHeading, Screen } from "@/ui/components";
-import { colors } from "@/ui/theme";
+import { useAppTheme } from "@/ui/ThemeProvider";
 
 import { memberActions } from "./controller";
 import {
   ConfirmationDialog, ManagementAction, ManagementCard, ManagementMessage, ParticipantIdentity,
-  managementStyles as styles, type ManagementConfirmation,
+  useManagementStyles, type ManagementConfirmation,
 } from "./RoomManagementComponents";
 import { useRoomManagement } from "./useRoomManagement";
 
+/** 지정 방의 사람 참여자를 표시한다. 활성 세션의 역할에 따라 신고·권한 변경·강퇴를 연결한다. */
 export default function RoomMembersScreen({ roomId }: { roomId: string }) {
+  const styles = useManagementStyles();
+  const { colors } = useAppTheme();
   const auth = useAuth();
   const router = useRouter();
   const { state, controller, active, isActive, epoch } = useRoomManagement(roomId || null);
@@ -21,9 +24,16 @@ export default function RoomMembersScreen({ roomId }: { roomId: string }) {
   const [reason, setReason] = useState("");
   const [visibleCount, setVisibleCount] = useState(30);
   const exitIssued = useRef(false);
+
+  // 로그인·방·활성화·권한이 바뀌면 이미 열어 둔 확인 창의 동의 범위도 바뀐다.
   const confirmationScope = `${auth.sessionKey ?? "signed-out"}:${roomId}:${epoch}:${state.revision}`;
   const [renderedScope, setRenderedScope] = useState(confirmationScope);
-  const disabled = !active || !state.ready || state.loading || state.loadingBans || state.busy || state.uncertain;
+  const disabled = !active
+    || !state.ready
+    || state.loading
+    || state.loadingBans
+    || state.busy
+    || state.uncertain;
 
   useFocusEffect(useCallback(() => () => {
     setConfirmation(null);
@@ -46,17 +56,27 @@ export default function RoomMembersScreen({ roomId }: { roomId: string }) {
   }
 
   const back = () => router.canGoBack() ? router.back() : router.replace({ pathname: "/chat/[roomId]", params: { roomId } });
+
+  // 화면이 관리 요청을 받을 수 있을 때만 확인을 연다. 확인 시 같은 컨트롤러와 권한인지 다시 확인한다.
   const ask = (value: Omit<ManagementConfirmation, "onConfirm">, work: (reason: string) => void) => {
     const owner = controller.current;
     if (!owner || disabled || !isActive()) return;
+
     const revision = owner.getState().revision;
     setReason("");
     setConfirmation({
       ...value, onConfirm: text => {
         setConfirmation(null);
         setReason("");
-        if (!isActive() || controller.current !== owner || owner.getState().revision !== revision
-          || !owner.getState().ready) return;
+
+        // 확인 창을 닫은 뒤, 열 때 보았던 상태가 바뀌었으면 되돌릴 수 없는 동작을 시작하지 않는다.
+        if (
+          !isActive()
+          || controller.current !== owner
+          || owner.getState().revision !== revision
+          || !owner.getState().ready
+        ) return;
+
         work(text);
       }
     });
@@ -85,6 +105,7 @@ export default function RoomMembersScreen({ roomId }: { roomId: string }) {
             description={state.room.roomType === "OPEN" ? "오픈채팅에서는 이 방에서 사용하는 닉네임과 멤버 코드로 표시해요." : "현재 이 대화방에 참여 중인 사람들이에요."}>
             {state.room.closed && <Text style={styles.copy}>종료된 방이에요. 참여자와 기록을 확인할 수 있어요.</Text>}
             {state.members.slice(0, visibleCount).map(member => {
+              // 현재 방과 대상의 역할로 각 동작을 계산한다. 신고 경로는 방 종류에 맞는 ID를 전달한다.
               const actions = memberActions(state.room, member, state.myMemberId);
               return <View key={member.id} style={styles.member}>
                 <ParticipantIdentity name={member.displayName} detail={member.memberCode ? `멤버 코드 ${member.memberCode}` : member.publicId ? `@${member.publicId}` : null}

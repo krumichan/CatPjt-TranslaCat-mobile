@@ -3,7 +3,7 @@ import { FlatList, Keyboard, Modal, Pressable, ScrollView, StyleSheet, Text, Vie
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { Button } from "@/ui/components";
-import { colors } from "@/ui/theme";
+import { createThemedStyles } from "@/ui/ThemeProvider";
 
 import {
   appliedBirthDate, birthDateCalendar, birthDateDraft, birthDateToday,
@@ -25,6 +25,7 @@ export function BirthDateField({ value, onChange, disabled = false, error }: {
   disabled?: boolean;
   error?: string | null;
 }) {
+  const styles = useStyles();
   const [picker, setPicker] = useState<PickerState | null>(null);
   const { fontScale, height } = useWindowDimensions();
   const yearRowHeight = Math.max(48, Math.ceil(24 * fontScale + 24));
@@ -43,6 +44,7 @@ export function BirthDateField({ value, onChange, disabled = false, error }: {
     // 자정이 지난 채 열린 선택기도 기존 계약상 미래 날짜를 적용하지 않는다.
     const result = appliedBirthDate(picker.date, picker.hasSelection, birthDateToday(Date.now()));
     if (!result) return;
+
     onChange(result);
     close();
   };
@@ -53,6 +55,7 @@ export function BirthDateField({ value, onChange, disabled = false, error }: {
   const shiftMonth = (offset: -1 | 1) => {
     setPicker(current => {
       if (!current) return current;
+
       const next = shiftedBirthDateMonth(current.date, offset, current.maximum);
       return next ? { ...current, date: next, view: "day" } : current;
     });
@@ -150,7 +153,7 @@ export function BirthDateField({ value, onChange, disabled = false, error }: {
   </View>;
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(colors => StyleSheet.create({
   field: { gap: 8 },
   label: { color: colors.ink, fontSize: 14, lineHeight: 22, fontWeight: "700" },
   input: {
@@ -184,7 +187,7 @@ const styles = StyleSheet.create({
   option: { minHeight: 48, justifyContent: "center", alignItems: "center", paddingVertical: 10, borderRadius: 12 },
   optionText: { color: colors.ink, fontSize: 16, lineHeight: 24, fontWeight: "600", textAlign: "center", flexShrink: 0 },
   selected: { backgroundColor: colors.blue },
-  selectedText: { color: colors.surface },
+  selectedText: { color: colors.onAccent },
   weekdays: { flexDirection: "row", paddingBottom: 8 },
   weekday: { width: "14.285714%", color: colors.muted, textAlign: "center", fontSize: 13, lineHeight: 22 },
   days: { flexDirection: "row", flexWrap: "wrap" },
@@ -193,4 +196,4 @@ const styles = StyleSheet.create({
   footerArea: { flexGrow: 0, flexShrink: 1, maxHeight: "40%" },
   footer: { padding: 16, borderTopWidth: 1, borderColor: colors.line, flexDirection: "row", gap: 8 },
   action: { flexGrow: 1, flexBasis: 0, minWidth: 0 },
-});
+}));

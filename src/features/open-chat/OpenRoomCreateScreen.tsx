@@ -6,7 +6,7 @@ import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 
 import { useAuth } from "@/auth/AuthProvider";
 import { useActivityGate } from "@/realtime/useActivity";
 import { AppHeader, BackButton, Button, EmptyCard, InfoCard, PageHeading, Screen } from "@/ui/components";
-import { colors } from "@/ui/theme";
+import { createThemedStyles, useAppTheme } from "@/ui/ThemeProvider";
 import { createOpenRoomService, type OpenRoomCreateField, type OpenRoomCreateInput, type OpenRoomVisibility } from "./create-service";
 import { createOpenRoomSubmission } from "./create-session";
 
@@ -14,6 +14,8 @@ const initialInput: OpenRoomCreateInput = { name: "", description: "", visibilit
 
 /** 공개 범위와 방 전용 닉네임을 입력해 오픈방을 만든다. 현재 계정에서 생성 성공을 확인한 뒤에만 방으로 이동한다. */
 export default function OpenRoomCreateScreen() {
+  const styles = useStyles();
+  const { colors } = useAppTheme();
   const auth = useAuth();
   const router = useRouter();
   const queryClient = useQueryClient();
@@ -35,11 +37,13 @@ export default function OpenRoomCreateScreen() {
 
   const change = (field: OpenRoomCreateField, value: string) => {
     if (locked) return;
+
     submission.clearValidation();
     setInput(current => ({ ...current, [field]: value }));
   };
   const changeVisibility = (visibility: OpenRoomVisibility) => {
     if (locked) return;
+
     submission.clearValidation();
     setInput(current => ({ ...current, visibility }));
   };
@@ -117,7 +121,7 @@ export default function OpenRoomCreateScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(colors => StyleSheet.create({
   form: { gap: 18 },
   section: { gap: 12, padding: 20, borderRadius: 22, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.line },
   sectionTitle: { fontSize: 17, fontWeight: "700", color: colors.ink, lineHeight: 26 },
@@ -128,5 +132,5 @@ const styles = StyleSheet.create({
   option: { gap: 6, borderWidth: 1, borderColor: colors.line, borderRadius: 16, padding: 15 },
   selected: { borderColor: colors.blue, backgroundColor: colors.blueSoft },
   optionTitle: { fontSize: 15, lineHeight: 23, fontWeight: "700", color: colors.ink },
-  error: { color: "#8E3442", fontSize: 13, lineHeight: 22 },
-});
+  error: { color: colors.danger, fontSize: 13, lineHeight: 22 },
+}));

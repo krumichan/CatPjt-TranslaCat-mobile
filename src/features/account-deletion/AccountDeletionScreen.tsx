@@ -11,7 +11,7 @@ import { createAuthBrowser } from "@/auth/auth-browser";
 import { runtime } from "@/config/runtime";
 import { useActivityGate } from "@/realtime/useActivity";
 import { BackButton, Button, InfoCard, PageHeading, Screen } from "@/ui/components";
-import { colors } from "@/ui/theme";
+import { createThemedStyles } from "@/ui/ThemeProvider";
 
 import { deletionBrowserUrl, parseDeletionReceipt, receiptSecret, validDeletionCallback } from "./contracts";
 import { createDeletionController, emptyDeletionState } from "./controller";
@@ -31,6 +31,7 @@ function storage() {
 
 /** 삭제 범위와 접수 상태를 표시한다. 설치 앱에서 본인 확인을 열고 기기에 보존한 영수증으로 해당 작업의 상태를 조회한다. */
 export default function AccountDeletionScreen() {
+  const styles = useStyles();
   const router = useRouter();
   const auth = useAuth();
   const authRef = useRef(auth);
@@ -58,6 +59,7 @@ export default function AccountDeletionScreen() {
       // 영수증을 만들었던 계정과 현재 화면을 확인한다. 콜백이 성공이어도 같은 작업을 가리키는 경우만 정상 복귀다.
       openBrowser: async receipt => {
         if (!isActive() || authRef.current.user?.publicId !== receipt.expectedPublicId) throw new Error("DELETION_SESSION_CHANGED");
+
         const callback = receipt.returnScheme + "://account-deletion";
         const result = await createAuthBrowser(Platform.OS, WebBrowser.openAuthSessionAsync)(deletionBrowserUrl(runtime.webBaseUrl, receipt), callback);
         if (result.type === "success" && !validDeletionCallback(result.url, receipt)) throw new Error("INVALID_DELETION_CALLBACK");
@@ -81,6 +83,7 @@ export default function AccountDeletionScreen() {
   // 아직 완료되지 않은 영수증만 활성 화면에서 주기적으로 읽는다. 비활성화·완료 때 타이머를 제거한다.
   useEffect(() => {
     if (!active || !state.receipt || state.status?.status === "COMPLETED") return;
+
     const timer = setInterval(() => { if (isActive()) void controller.current?.check(); }, 15000);
     return () => clearInterval(timer);
   }, [active, state.receipt, state.status?.status, isActive]);
@@ -127,11 +130,11 @@ export default function AccountDeletionScreen() {
   </Screen>;
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(colors => StyleSheet.create({
   card: { gap: 16, marginTop: 16, backgroundColor: colors.surface, borderRadius: 22, padding: 20, borderWidth: 1, borderColor: colors.line },
   title: { fontSize: 20, lineHeight: 30, color: colors.ink, fontWeight: "700" },
   description: { fontSize: 14, lineHeight: 24, color: colors.muted },
   identity: { fontSize: 15, lineHeight: 24, color: colors.ink, fontWeight: "700" },
   receipt: { fontSize: 12, lineHeight: 20, color: colors.muted },
   error: { fontSize: 14, lineHeight: 23, color: colors.danger },
-});
+}));

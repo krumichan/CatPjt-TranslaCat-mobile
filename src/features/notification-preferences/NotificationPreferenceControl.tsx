@@ -1,12 +1,13 @@
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { Button } from "@/ui/components";
-import { colors } from "@/ui/theme";
+import { createThemedStyles } from "@/ui/ThemeProvider";
 
 import { useNotificationPreference } from "./useNotificationPreference";
 
 /** 계정 전체 푸시 또는 방별 무음 값을 표시한다. 조회·저장·재확인이 필요한 동안 토글 입력을 잠근다. */
 export function NotificationPreferenceControl({ roomId, disabled = false }: { roomId?: string; disabled?: boolean }) {
+  const styles = useStyles();
   const preference = useNotificationPreference(roomId, !disabled);
   const { state } = preference;
   const title = roomId ? "이 방 무음" : "전체 푸시 알림";
@@ -41,7 +42,7 @@ export function NotificationPreferenceControl({ roomId, disabled = false }: { ro
   </View>;
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(colors => StyleSheet.create({
   body: { gap: 12 },
   toggle: {
     minHeight: 64, borderRadius: 16, padding: 14, borderWidth: 1, borderColor: colors.blueLine,
@@ -59,4 +60,4 @@ const styles = StyleSheet.create({
   pressed: { opacity: 0.75 },
   error: { color: colors.danger, fontSize: 13, lineHeight: 22 },
   notice: { color: colors.blueDark, fontSize: 13, lineHeight: 22 },
-});
+}));

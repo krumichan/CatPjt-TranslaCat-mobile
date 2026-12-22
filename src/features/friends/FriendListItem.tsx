@@ -1,7 +1,7 @@
 import { Pressable, Text, View } from "react-native";
 
 import type { FriendEntry } from "./service";
-import { styles } from "./friends-styles";
+import { useFriendsStyles } from "./friends-styles";
 
 interface Props {
   friend: FriendEntry;
@@ -14,6 +14,7 @@ interface Props {
 
 /** 친구의 닉네임과 공개 ID를 표시한다. 그룹 작성 중에는 선택을, 그 외에는 대화 시작 동작을 호출 화면으로 전달한다. */
 export function FriendListItem({ friend, choosingGroup, selected, disabled, onToggle, onStartChat }: Props) {
+  const styles = useFriendsStyles();
   return (
     <View style={styles.friendRow}>
       <View style={styles.avatar}>

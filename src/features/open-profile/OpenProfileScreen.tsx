@@ -5,13 +5,15 @@ import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
 import { useAuth } from "@/auth/AuthProvider";
 import { BackButton, Button, PageHeading, Screen } from "@/ui/components";
 import { ProfileAvatar } from "@/ui/ProfileAvatar";
-import { colors } from "@/ui/theme";
+import { createThemedStyles, useAppTheme } from "@/ui/ThemeProvider";
 import { ConfirmationDialog, type ManagementConfirmation } from "@/features/room-management/RoomManagementComponents";
 
 import { useOpenProfile } from "./useOpenProfile";
 
 /** 현재 오픈채팅방의 사진·초안과 처리 상태를 표시한다. 삭제 확인은 같은 멤버의 같은 사진에만 유효하다. */
 export default function OpenProfileScreen({ roomId }: { roomId: string }) {
+  const styles = useStyles();
+  const { colors } = useAppTheme();
   const auth = useAuth();
   const router = useRouter();
   const profile = useOpenProfile(roomId);
@@ -79,7 +81,7 @@ export default function OpenProfileScreen({ roomId }: { roomId: string }) {
   </Screen>;
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(colors => StyleSheet.create({
   body: { gap: 16, paddingBottom: 24 },
   card: { gap: 14, padding: 20, borderRadius: 22, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.line },
   identity: { gap: 10, alignItems: "center", paddingVertical: 8 },
@@ -87,4 +89,4 @@ const styles = StyleSheet.create({
   copy: { color: colors.muted, fontSize: 14, lineHeight: 23 },
   help: { color: colors.muted, fontSize: 12, lineHeight: 20 },
   error: { color: colors.danger, fontSize: 14, lineHeight: 23 },
-});
+}));
