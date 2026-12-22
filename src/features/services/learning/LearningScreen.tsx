@@ -33,16 +33,18 @@ function dateString(date: Date) {
 export default function LearningScreen() {
   const { t } = useAppLanguage();
   return (
-    <ServicePage title={t("언어학습", "言語学習")} description={t("웹에서 이어온 학습과 최근 활동을 확인하세요.", "ウェブから続く学習と最近の活動を確認できます。")}>
+    <ServicePage scene="learning" title={t("언어학습", "言語学習")} description={t("오늘의 목표와 연습", "今日の目標と練習")}>
       <LearningEntry><LearningOverview /></LearningEntry>
     </ServicePage>
   );
 }
 
+// 현재 계정의 대시보드와 최근 활동을 선택 기간에 맞춰 표시한다. 학습 시작 경로는 조건을 확인한 뒤 이 화면에서 제공한다.
 function LearningOverview() {
   const router = useRouter();
   const { t } = useAppLanguage();
   const [practiceOpen, setPracticeOpen] = useState(false);
+  const [details, setDetails] = useState(false);
   const [period, setPeriod] = useState<Period>("30d");
 
   // 학습일은 웹과 같이 기기 현지 날짜로 계산한다. 7일에는 오늘이 포함된다.
@@ -50,31 +52,41 @@ function LearningOverview() {
   const from = new Date(to);
   from.setDate(from.getDate() - (period === "7d" ? 6 : 29));
   const range = new URLSearchParams({ from: dateString(from), to: dateString(to), source: "ALL" });
+  // 기기의 현지 학습일로 범위를 만든 뒤 요약과 활동 목록을 독립적으로 조회해 한 요청의 실패가 다른 영역을 가리지 않게 한다.
   const dashboard = useServiceQuery<Dashboard>(["learning", "dashboard"], "/language-learning/dashboard?" + range);
   const history = useServiceQuery<HistoryItem[]>(["learning", "history"], "/language-learning/history?period=" + period);
 
   return (
     <>
       <ServiceCard>
-        <ServiceText heading>학습 현황</ServiceText>
-        <Button label={period === "30d" ? "최근 7일 보기" : "최근 30일 보기"} secondary
-          onPress={() => setPeriod(period === "30d" ? "7d" : "30d")} />
-        <ServiceText>{dateString(from)} ~ {dateString(to)}</ServiceText>
+        <ServiceText heading>{t("오늘의 목표", "今日の目標")}</ServiceText>
         <RequestState pending={dashboard.isLoading} error={dashboard.error} retry={() => { void dashboard.refetch(); }} />
         {dashboard.data && (
           <>
-            <ServiceText>종합 점수 {dashboard.data.integratedAbility.overall ?? "집계 중"}</ServiceText>
             {(Object.keys(skills) as Skill[]).map(skill => {
               const result = dashboard.data.activityPerformance[skill];
-              return <ServiceText key={skill}>{skills[skill]} · 최근 점수 {result.recentScore ?? "–"} · 오늘 {result.today.completed}/{result.today.target}</ServiceText>;
+              const left = Math.max(0, result.today.target - result.today.completed);
+              return <ServiceText key={skill}>
+                {skills[skill]}　{result.today.completed} / {result.today.target}
+                {result.today.target > 0 && (left ? " · " + left + "개 남음" : " · 목표 달성")}
+                {details && " · 최근 점수 " + (result.recentScore ?? "–")}
+              </ServiceText>;
             })}
+            <Button label={details ? t("성적 접기", "成績を閉じる") : t("성적 보기", "成績を見る")}
+              expanded={details} secondary onPress={() => setDetails(!details)} />
+            {details && <>
+              <ServiceText>{dateString(from)} ~ {dateString(to)}</ServiceText>
+              <ServiceText>종합 점수 {dashboard.data.integratedAbility.overall ?? "집계 중"}</ServiceText>
+              <Button label={period === "30d" ? "최근 7일 보기" : "최근 30일 보기"} secondary
+                onPress={() => setPeriod(period === "30d" ? "7d" : "30d")} />
+            </>}
           </>
         )}
       </ServiceCard>
       <ServiceCard>
         <ServiceText heading>{t("연습", "練習")}</ServiceText>
         <ServiceText>{t("쓰기 · 읽기 · 문맥 · 어휘 · 말하기", "作文・読解・文脈・語彙・会話")}</ServiceText>
-        <Button secondary expanded={practiceOpen}
+        <Button expanded={practiceOpen}
           label={practiceOpen ? t("연습 목록 접기", "練習一覧を閉じる") : t("연습 목록 펼치기", "練習一覧を開く")}
           onPress={() => setPracticeOpen(open => !open)} />
         {practiceOpen && (

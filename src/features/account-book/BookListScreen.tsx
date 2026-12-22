@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import { useRouter } from "expo-router";
 import { Pressable, Text, View } from "react-native";
 import { useAuth } from "@/auth/AuthProvider";
+import { ServiceHeading } from "@/ui/ServiceArt";
+import { useAppLanguage } from "@/ui/AppLanguageProvider";
 import { EmptyCard } from "@/ui/components";
 import type { AccountBook } from "./types";
 import { confirmBookAction, useBookAction, useBookQuery } from "./hooks";
@@ -9,6 +11,7 @@ import { requiredText, formatLedgerAmount } from "./model";
 import { Sharing } from "./Management";
 import { Button, Card, Choices, ErrorBox, Field, LedgerMetrics, LedgerScreen, Loading, SelectField, Sheet, useLedgerStyles } from "./ui";
 
+/** 로그인 복원 뒤 현재 계정의 가계부 목록을 연다. 비로그인 상태에는 로그인 진입점만 표시한다. */
 export default function BookListScreen() {
   const auth = useAuth();
   const router = useRouter();
@@ -18,7 +21,9 @@ export default function BookListScreen() {
   </LedgerScreen>;
 }
 
+// 로그인 세션의 장부와 받은 초대를 조회한다. 검색 결과와 필터에 사용할 전체 분류 목록을 따로 읽는다.
 function BookList() {
+  const { t } = useAppLanguage();
   const styles = useLedgerStyles();
   const router = useRouter();
   const [keyword, setKeyword] = useState(""), [search, setSearch] = useState(""), [category, setCategory] = useState("");
@@ -43,17 +48,16 @@ function BookList() {
     group.push(book);
     groups.set(name, group);
   }
+
+  // 필터 후보에는 검색 결과가 아닌 전체 장부의 분류를 사용해 필터를 쉽게 해제하거나 변경할 수 있게 한다.
   const categoryOptions = Array.from(new Set((allBooks.data ?? []).map(book => book.category).filter(Boolean)))
     .sort((a, b) => a.localeCompare(b, "ko"));
   const openBook = (book: AccountBook) => router.push({ pathname: "/account-books/[bookId]", params: { bookId: String(book.id) } });
 
   return <>
+    <ServiceHeading scene="ledger" title={t("가계부", "家計簿")}
+      description={t("수입과 지출을 기록해요.", "収支を記録しましょう。")} />
     <View style={styles.hero}>
-      <View>
-        <Text style={styles.eyebrow}>ACCOUNT BOOK</Text>
-        <Text accessibilityRole="header" style={styles.heading}>가계부</Text>
-        <Text style={styles.hint}>수입과 지출을 기록하고 가계부를 공유해 보세요.</Text>
-      </View>
       <Button label="＋ 가계부 만들기" onPress={() => setForm("new")} />
       <Field label="가계부 검색" placeholder="가계부 이름 검색" value={keyword} onChange={setKeyword} maxLength={100} />
       <SelectField label="가계부 그룹" value={category}
@@ -62,7 +66,9 @@ function BookList() {
     </View>
     <ErrorBox error={books.error} onRetry={() => { void books.refetch(); }} />
     {books.isLoading && <Loading />}
-    {books.data?.length === 0 && <Card><Text style={styles.hint}>가계부가 없어요. 새로 만들거나 공유 초대를 받아 보세요.</Text></Card>}
+    {books.data?.length === 0 && <Card><Text style={styles.hint}>{search || category
+      ? t("조건에 맞는 가계부가 없어요. 검색어나 그룹을 바꿔보세요.", "該当する家計簿がありません。検索条件を変えてください。")
+      : t("첫 가계부를 만들거나 공유 초대를 받아 보세요.", "家計簿を作るか、共有の招待を受けてください。")}</Text></Card>}
     {Array.from(groups.entries()).sort(([a], [b]) => a.localeCompare(b, "ko")).map(([name, group]) => <Card key={name}>
       <View style={styles.row}>
         <View accessible={false} style={styles.folder}><Text style={styles.eyebrow}>▰</Text></View>
@@ -106,6 +112,7 @@ function BookList() {
   </>;
 }
 
+/** 장부가 있으면 수정하고 없으면 만든다. 신규 통화는 목록의 유효 값만 허용하며 성공한 장부를 호출자에 전달한다. */
 export function BookForm({ book, onClose, onSaved }: { book?: AccountBook; onClose: () => void; onSaved: (book: AccountBook) => void }) {
   const styles = useLedgerStyles();
   const [name, setName] = useState(book?.name ?? ""), [description, setDescription] = useState(book?.description ?? ""), [category, setCategory] = useState(book?.category ?? "개인"), [currency, setCurrency] = useState("");
@@ -116,7 +123,15 @@ export function BookForm({ book, onClose, onSaved }: { book?: AccountBook; onClo
     try {
       const body = { name: requiredText(name, "가계부 이름"), description: description.trim(), category: requiredText(category, "그룹", 50) };
       if (!book && !(currencies.data ?? []).some(c => c.code === currency)) throw new Error("통화를 선택해 주세요.");
-      void action.run((s, signal) => book ? s.updateBook(book.id, body, signal) : s.createBook({ name: body.name, category: body.category, currencyCode: currency }, signal), onSaved);
+
+
+      // 생성은 통화와 필수 값만 전송하며 기존 장부의 통화는 수정 요청에 넣지 않는다.
+      void action.run(
+        (s, signal) => book
+          ? s.updateBook(book.id, body, signal)
+          : s.createBook({ name: body.name, category: body.category, currencyCode: currency }, signal),
+        onSaved
+      );
     } catch (e) { setError(e instanceof Error ? e.message : "입력을 확인해 주세요."); }
   };
   return <Sheet title={book ? "가계부 수정" : "가계부 만들기"} onClose={onClose} busy={action.busy}>
