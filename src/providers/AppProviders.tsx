@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
+import { HomeProvider } from "@/features/services/home/HomeProvider";
 import { AuthProvider } from "@/auth/AuthProvider";
 import { NotificationProvider } from "@/notifications/NotificationProvider";
 
@@ -18,7 +19,9 @@ export function AppProviders({ children }: { children: ReactNode }) {
   return (
     <SafeAreaProvider>
       <QueryClientProvider client={queryClient}>
-        <AuthProvider><NotificationProvider>{children}</NotificationProvider></AuthProvider>
+        <AuthProvider>
+          <HomeProvider><NotificationProvider>{children}</NotificationProvider></HomeProvider>
+        </AuthProvider>
       </QueryClientProvider>
     </SafeAreaProvider>
   );
