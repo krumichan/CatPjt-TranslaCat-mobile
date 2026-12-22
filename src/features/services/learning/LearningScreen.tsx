@@ -1,3 +1,5 @@
+import { StyleSheet, Text, View } from "react-native";
+import { createThemedStyles } from "@/ui/ThemeProvider";
 import { useState } from "react";
 import { useRouter } from "expo-router";
 
@@ -8,7 +10,9 @@ import { LearningEntry, LearningSettingsAction } from "./LearningEntry";
 import { useServiceQuery } from "../useServiceQuery";
 
 type Skill = "writing" | "speaking" | "listening" | "reading";
-const skills: Record<Skill, string> = { writing: "쓰기", speaking: "말하기", listening: "듣기", reading: "읽기" };
+const skills: Record<Skill, [string, string]> = {
+  writing: ["쓰기", "作文"], speaking: ["말하기", "会話"], listening: ["듣기", "聞き取り"], reading: ["읽기", "読解"],
+};
 const activityLabels: Record<string, string> = {
   WRITING: "쓰기", SPEAKING: "말하기", LISTENING: "듣기", READING: "읽기",
   VOCABULARY: "어휘", LEVEL_TEST: "레벨 테스트", WEB_AI: "웹 AI",
@@ -26,10 +30,12 @@ type HistoryItem = {
   overallScore: number | null;
 };
 
+// 서버의 학습일 기준과 동일하게 현지 날짜를 유지한다.
 function dateString(date: Date) {
   return [date.getFullYear(), String(date.getMonth() + 1).padStart(2, "0"), String(date.getDate()).padStart(2, "0")].join("-");
 }
 
+/** 계정의 초기 설정이 완료된 뒤에만 목표와 연습을 표시한다. */
 export default function LearningScreen() {
   const { t } = useAppLanguage();
   return (
@@ -43,6 +49,7 @@ export default function LearningScreen() {
 function LearningOverview() {
   const router = useRouter();
   const { t } = useAppLanguage();
+  const styles = useGoalStyles();
   const [practiceOpen, setPracticeOpen] = useState(false);
   const [details, setDetails] = useState(false);
   const [period, setPeriod] = useState<Period>("30d");
@@ -65,19 +72,27 @@ function LearningOverview() {
           <>
             {(Object.keys(skills) as Skill[]).map(skill => {
               const result = dashboard.data.activityPerformance[skill];
-              const left = Math.max(0, result.today.target - result.today.completed);
-              return <ServiceText key={skill}>
-                {skills[skill]}　{result.today.completed} / {result.today.target}
-                {result.today.target > 0 && (left ? " · " + left + "개 남음" : " · 목표 달성")}
-                {details && " · 최근 점수 " + (result.recentScore ?? "–")}
-              </ServiceText>;
+              const { target, completed } = result.today;
+
+              // 목표가 없는 날은 달성 표시나 달성률을 만들지 않는다.
+              const reached = target > 0 && completed >= target;
+              const progress = target > 0
+                ? reached ? t("목표 달성", "達成") : t(`${target - completed}개 남음`, `残り${target - completed}件`)
+                : t("목표 미설정", "目標未設定");
+
+              return <View key={skill} style={styles.row}>
+                <Text style={styles.skill}>{t(...skills[skill])}</Text>
+                <Text style={styles.count}>{target > 0 ? `${completed} / ${target}` : completed}</Text>
+                <Text style={[styles.status, reached && styles.reached]}>{progress}</Text>
+                {details && <Text style={styles.score}>{t("최근 점수", "直近のスコア")} {result.recentScore ?? "–"}</Text>}
+              </View>;
             })}
             <Button label={details ? t("성적 접기", "成績を閉じる") : t("성적 보기", "成績を見る")}
               expanded={details} secondary onPress={() => setDetails(!details)} />
             {details && <>
               <ServiceText>{dateString(from)} ~ {dateString(to)}</ServiceText>
-              <ServiceText>종합 점수 {dashboard.data.integratedAbility.overall ?? "집계 중"}</ServiceText>
-              <Button label={period === "30d" ? "최근 7일 보기" : "최근 30일 보기"} secondary
+              <ServiceText>{t("종합 점수", "総合スコア")} {dashboard.data.integratedAbility.overall ?? t("집계 중", "集計中")}</ServiceText>
+              <Button label={period === "30d" ? t("최근 7일 보기", "直近7日間") : t("최근 30일 보기", "直近30日間")} secondary
                 onPress={() => setPeriod(period === "30d" ? "7d" : "30d")} />
             </>}
           </>
@@ -109,7 +124,7 @@ function LearningOverview() {
           </>
         )}
       </ServiceCard>
-      <ActionRow title="듣기 연습" description="받아쓰기와 해석, 내용 이해, 요약을 연습해요."
+      <ActionRow title={t("듣기 연습", "聞き取り練習")} description={t("받아쓰기와 해석, 내용 이해, 요약을 연습해요.", "書き取り、翻訳、内容理解、要約を練習します。")}
         onPress={() => router.push("/learning/listening")} />
       <ActionRow title="AI 레벨 테스트" description="현재 수준을 측정하고 이전 결과를 확인해요."
         onPress={() => router.push("/learning/level")} />
@@ -129,3 +144,13 @@ function LearningOverview() {
     </>
   );
 }
+
+const useGoalStyles = createThemedStyles(colors => StyleSheet.create({
+  row: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 8 },
+  skill: { color: colors.ink, fontSize: 15, fontWeight: "600", minWidth: 64 },
+  count: { color: colors.muted, fontSize: 15, fontVariant: ["tabular-nums"], marginRight: "auto" },
+  status: { color: colors.blueDark, backgroundColor: colors.blueSoft, fontSize: 13, fontWeight: "600",
+    borderRadius: 12, overflow: "hidden", paddingHorizontal: 10, paddingVertical: 4 },
+  reached: { color: colors.success, backgroundColor: colors.successSoft },
+  score: { color: colors.muted, fontSize: 13, width: "100%" },
+}));

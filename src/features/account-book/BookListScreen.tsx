@@ -58,10 +58,10 @@ function BookList() {
     <ServiceHeading scene="ledger" title={t("가계부", "家計簿")}
       description={t("수입과 지출을 기록해요.", "収支を記録しましょう。")} />
     <View style={styles.hero}>
-      <Button label="＋ 가계부 만들기" onPress={() => setForm("new")} />
-      <Field label="가계부 검색" placeholder="가계부 이름 검색" value={keyword} onChange={setKeyword} maxLength={100} />
-      <SelectField label="가계부 그룹" value={category}
-        options={[{ value: "", label: "전체 그룹" }, ...categoryOptions.map(value => ({ value, label: value }))]} onChange={setCategory} />
+      <Button label={t("＋ 가계부 만들기", "＋ 家計簿を作成")} onPress={() => setForm("new")} />
+      <Field label={t("가계부 검색", "家計簿を検索")} placeholder={t("가계부 이름 검색", "家計簿名で検索")} value={keyword} onChange={setKeyword} maxLength={100} />
+      <SelectField label={t("가계부 그룹", "家計簿グループ")} value={category}
+        options={[{ value: "", label: t("전체 그룹", "すべてのグループ") }, ...categoryOptions.map(value => ({ value, label: value }))]} onChange={setCategory} />
       <Text style={[styles.pill, { textAlign: "center" }]}>가계부 {books.data?.length ?? 0}개</Text>
     </View>
     <ErrorBox error={books.error} onRetry={() => { void books.refetch(); }} />

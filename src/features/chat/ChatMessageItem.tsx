@@ -59,33 +59,38 @@ export function ChatMessageItem({ message, currentUserId, currentOpenMemberId, r
           {message.status === "DELETED" ? <Text style={styles.deleted}>삭제된 메시지예요.</Text> : (
             <>
               {original && <Text selectable style={styles.messageText}>{message.content}</Text>}
-              {translated && (runs
-                ? <ChatRubyTranslation text={translated} runs={runs} separated={original} />
-                : <Text selectable style={[styles.messageText, original && styles.translation]}>{translated}</Text>)}
+              {/* 번역만 표시할 때에는 원문용 구분선을 남기지 않는다. */}
+              {!!translated && <View style={original ? styles.translation : undefined}>
+                {runs
+                  ? <ChatRubyTranslation text={translated} runs={runs} />
+                  : <Text selectable style={styles.messageText}>{translated}</Text>}
+              </View>}
               {language?.showTranslation !== false && preferred?.status === "PENDING" && <Text style={styles.meta}>번역 중…</Text>}
               {language?.showTranslation !== false && preferred?.status === "FAILED" && <Text style={styles.meta}>번역하지 못했어요. 원문을 확인해 주세요.</Text>}
             </>
           )}
         </View>
-        {!system && <Text style={styles.meta}>{new Date(message.createdAt).toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit" })}
-          {message.unreadMemberCount !== null && message.unreadMemberCount > 0 ? ` · 안 읽음 ${message.unreadMemberCount}` : ""}</Text>}
-        {!mine && !system && !hidden && !message.authorDeleted && message.status !== "DELETED" && <Pressable accessibilityRole="button" accessibilityLabel="이 메시지 신고"
-          onPress={() => onReport(message.id)} style={styles.reportAction}>
-          <Text style={styles.meta}>⋯</Text>
-        </Pressable>}
+        {!system && <View style={styles.footer}>
+          <Text style={styles.meta}>{new Date(message.createdAt).toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit" })}
+            {message.unreadMemberCount !== null && message.unreadMemberCount > 0 ? ` · 안 읽음 ${message.unreadMemberCount}` : ""}</Text>
+          {!mine && !hidden && !message.authorDeleted && message.status !== "DELETED" && <Pressable accessibilityRole="button" accessibilityLabel="이 메시지 신고"
+            onPress={() => onReport(message.id)} style={styles.reportAction}>
+            <Text style={styles.meta}>⋯</Text>
+          </Pressable>}
+        </View>}
       </View>
     </View>
   );
 }
 
 // 일본어 읽기를 원문과 같은 줄의 쌍으로 렌더링한다. 복사 동작은 읽기 표시를 포함하지 않은 번역 본문을 전달한다.
-function ChatRubyTranslation({ text, runs, separated }: { text: string; runs: RubyRun[]; separated: boolean }) {
+function ChatRubyTranslation({ text, runs }: { text: string; runs: RubyRun[] }) {
   const styles = useStyles();
   const copyTranslation = () => { void Clipboard.setStringAsync(text).catch(() => { }); };
 
   // 한자와 읽기를 하나의 인라인 블록으로 묶어 줄바꿈 때 함께 이동한다.
   return (
-    <Text style={[styles.rubyBase, separated && styles.translation]} accessibilityLabel={text}
+    <Text style={styles.rubyBase} accessibilityLabel={text}
       onLongPress={copyTranslation} accessibilityActions={[{ name: "longpress", label: "번역문 복사" }]}
       onAccessibilityAction={({ nativeEvent }) => { if (nativeEvent.actionName === "longpress") copyTranslation(); }}>
       {runs.map(({ text, reading }, index) => reading ? (
@@ -105,15 +110,16 @@ const useStyles = createThemedStyles(colors => StyleSheet.create({
   mineRow: { alignSelf: "flex-end", alignItems: "flex-end" },
   systemRow: { alignSelf: "center", maxWidth: "95%" },
   sender: { color: colors.muted, fontSize: 12, lineHeight: 19 },
+  footer: { flexDirection: "row", flexWrap: "wrap", alignItems: "center" },
   reportAction: { minWidth: 44, minHeight: 36, justifyContent: "center", alignItems: "center" },
-  bubble: { backgroundColor: colors.surface, borderRadius: 18, padding: 14, borderWidth: 1, borderColor: colors.line, gap: 8 },
+  bubble: { backgroundColor: colors.surface, borderRadius: 16, paddingHorizontal: 13, paddingVertical: 10, borderWidth: 1, borderColor: colors.line, gap: 8 },
   mineBubble: { backgroundColor: colors.blueSoft, borderColor: colors.blueLine },
   systemBubble: { backgroundColor: colors.blueSoft, borderWidth: 0 },
   messageText: { color: colors.ink, fontSize: 15, lineHeight: 23 },
   rubyPair: { alignItems: "center" },
   rubyBase: { color: colors.ink, fontSize: 15 },
   rubyReading: { color: colors.muted, fontSize: 9 },
-  translation: { borderTopWidth: 1, borderTopColor: colors.blueLine, paddingTop: 10 },
+  translation: { borderLeftWidth: 3, borderLeftColor: colors.blue, paddingLeft: 10, paddingVertical: 2 },
   meta: { color: colors.muted, fontSize: 11, lineHeight: 18 },
   deleted: { color: colors.muted, fontSize: 13, fontStyle: "italic" },
 }));
