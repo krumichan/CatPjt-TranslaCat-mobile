@@ -1,5 +1,5 @@
 import { useRouter } from "expo-router";
-import { useState } from "react";
+import { type ComponentRef, useRef, useState } from "react";
 import { KeyboardAvoidingView, Platform, StyleSheet, Text, TextInput, View } from "react-native";
 
 import { ApiError } from "@/api/client";
@@ -26,6 +26,7 @@ export default function SignInForm() {
   const { colors } = useAppTheme();
   const router = useRouter();
   const auth = useAuth();
+  const passwordInput = useRef<ComponentRef<typeof TextInput>>(null);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
@@ -74,7 +75,11 @@ export default function SignInForm() {
   };
 
   return (
-    <KeyboardAvoidingView style={styles.keyboard} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+    // Android의 edge-to-edge 화면에서는 키보드를 제외한 높이를 ScrollView에 전달해야 포커스된 입력란이 보인다.
+    <KeyboardAvoidingView
+      style={styles.keyboard}
+      behavior={Platform.select({ ios: "padding", android: "height" })}
+    >
       <Screen>
         <BackButton onPress={goBack} />
         <View style={styles.content}>
@@ -124,9 +129,12 @@ export default function SignInForm() {
                 placeholder="이메일 주소"
                 placeholderTextColor={colors.muted}
                 returnKeyType="next"
+                submitBehavior="submit"
+                onSubmitEditing={() => passwordInput.current?.focus()}
               />
               <Text style={styles.label}>비밀번호</Text>
               <TextInput
+                ref={passwordInput}
                 accessibilityLabel="비밀번호"
                 value={password}
                 onChangeText={setPassword}
