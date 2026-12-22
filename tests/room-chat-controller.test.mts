@@ -356,6 +356,13 @@ test("POST 408은 전송 불확실 상태로 남기며 조회 복구로 자동 �
   // 검증
   assert.equal(sends, 1);
   assert.equal(f.controller.getSnapshot().uncertain, true);
+  assert.equal(f.controller.getSnapshot().pendingText, "합성 메시지");
+
+  // 이전 본문만 해제하며 새 POST는 자동으로 보내지 않는다.
+  f.controller.clearUncertain();
+  assert.equal(f.controller.getSnapshot().pendingText, null);
+  assert.equal(f.controller.getSnapshot().uncertain, false);
+  assert.equal(sends, 1);
   f.controller.stop();
 });
 
