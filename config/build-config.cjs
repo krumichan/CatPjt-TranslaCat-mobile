@@ -124,6 +124,10 @@ function readConfiguration(env) {
   const iosBundleIdentifier = value(env, 'TRANSLACAT_IOS_BUNDLE_IDENTIFIER') || (production ? '' : `com.krumichan.translacat.${suffix}`);
   if (!ANDROID_PACKAGE.test(androidPackage)) errors.push('TRANSLACAT_ANDROID_PACKAGE must be an explicit valid Android application ID for production.');
   if (!IOS_IDENTIFIER.test(iosBundleIdentifier)) errors.push('TRANSLACAT_IOS_BUNDLE_IDENTIFIER must be an explicit valid iOS bundle identifier for production.');
+  const iosCameraShareAppGroup = value(env, 'TRANSLACAT_IOS_CAMERA_SHARE_APP_GROUP');
+  if (iosCameraShareAppGroup && !/^group\.[a-z0-9-]+(?:\.[a-z0-9-]+)+$/i.test(iosCameraShareAppGroup)) {
+    errors.push('TRANSLACAT_IOS_CAMERA_SHARE_APP_GROUP must be a valid iOS App Group identifier.');
+  }
   if (production && [androidPackage, iosBundleIdentifier].some((identifier) => /(^|\.)(dev|development|preview)(\.|$)/i.test(identifier))) {
     errors.push('Production application identifiers cannot contain a development or preview segment.');
   }
@@ -141,7 +145,7 @@ function readConfiguration(env) {
     if (!value(env, 'EXPO_PUBLIC_API_URL')) errors.push('Production requires EXPO_PUBLIC_API_URL.');
   }
 
-  return { appEnvironment, owner, projectId, androidPackage, iosBundleIdentifier, apiBaseUrl, googleServicesFile, errors };
+  return { appEnvironment, owner, projectId, androidPackage, iosBundleIdentifier, iosCameraShareAppGroup, apiBaseUrl, googleServicesFile, errors };
 }
 
 function buildAppConfig(env = process.env) {
@@ -177,13 +181,20 @@ function buildAppConfig(env = process.env) {
     },
     web: { bundler: 'metro', output: 'static' },
     plugins: ['expo-router', ['expo-notifications', { defaultChannel: 'chat-messages' }], 'expo-secure-store', 'expo-dev-client', 'expo-web-browser',
-      ['expo-image-picker', { photosPermission: '오픈채팅에서 사용할 프로필 사진을 선택해 주세요.', cameraPermission: false, microphonePermission: false }],
-      './plugins/with-android-text-layout.cjs'],
+      ['expo-image-picker', { photosPermission: '프로필 사진, 가계부 영수증, 번역할 이미지를 선택해 주세요.', cameraPermission: '가계부에 등록할 영수증과 번역할 이미지를 촬영하려면 카메라 접근이 필요해요.', microphonePermission: '음성 번역과 말하기 연습에 마이크를 사용해요.' }],
+      ['expo-audio', { microphonePermission: '음성 번역과 말하기 연습에 마이크를 사용해요.', enableBackgroundPlayback: env.EXPO_PUBLIC_LISTENING_ENABLED === 'true', enableBackgroundRecording: false }],
+      './plugins/with-android-text-layout.cjs',
+      ...(settings.iosCameraShareAppGroup ? [['./plugins/with-camera-image-share.cjs', { appGroup: settings.iosCameraShareAppGroup }]] : []),
+    ],
     experiments: { typedRoutes: true },
     extra: {
       appEnvironment: settings.appEnvironment,
       ...(settings.apiBaseUrl ? { apiBaseUrl: settings.apiBaseUrl } : {}),
       ...(settings.projectId ? { eas: { projectId: settings.projectId } } : {}),
+      ...(settings.apiBaseUrl?.startsWith('https://') && value(env, 'TRANSLACAT_WEB_AI_SCHEDULED_DELIVERY') === 'true'
+        ? { webAiScheduledDelivery: true } : {}),
+      ...(settings.apiBaseUrl?.startsWith('https://') && value(env, 'TRANSLACAT_CURATED_WRITING') === 'true'
+        ? { curatedWriting: true } : {}),
     },
   };
 }
@@ -224,6 +235,9 @@ function inspectBuildReadiness(env = process.env, options = {}) {
     else errors.push('GOOGLE_SERVICES_JSON must point to an existing file when supplied locally.');
   }
   if (options.cloud && ['ios', 'all'].includes(platform)) waiting.push('Apple signing, APNs credentials, and device registration require a separate EAS account check.');
+  if (settings.iosCameraShareAppGroup && ['ios', 'all'].includes(platform)) {
+    waiting.push('Camera share opt-in requires the iOS app and extension provisioning profiles to contain the registered App Group.');
+  }
   waiting.push('Real Android/iPhone builds and push delivery have not been verified by this local check.');
   return { appEnvironment: settings.appEnvironment, ready, waiting, errors };
 }

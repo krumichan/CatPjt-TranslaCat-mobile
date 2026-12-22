@@ -1,0 +1,5 @@
+{
+  "platforms": ["apple", "android"],
+  "apple": { "modules": ["CameraImageModule"] },
+  "android": { "modules": ["expo.modules.cameraimage.CameraImageModule"] }
+}
