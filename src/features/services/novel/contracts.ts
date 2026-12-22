@@ -110,4 +110,3 @@ export interface NovelTransportTiming {
   upstreamDurationMs?: number;
   beValidationMs?: number;
 }
-

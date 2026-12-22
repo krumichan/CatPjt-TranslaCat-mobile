@@ -33,18 +33,18 @@ export function parseCatalog(value: unknown): CatalogSnapshot {
     || !integer(value.eventSequence)
     || !integer(value.total)
     || Number(value.total) > 100
-   
+
     || !integer(value.ready)
     || !integer(value.failed)
     || !["RUNNING", "PARTIAL", "SUCCEEDED", "CANCELLED"].includes(String(value.state))
-   
+
     || !record(value.selector)
     || !["RANKING", "SEARCH"].includes(String(value.selector.kind))
-   
+
     || !["ja", "ko", "en"].includes(String(value.selector.language))
     || !integer(value.selector.page)
     || Number(value.selector.page) < 1
-   
+
     || !Array.isArray(value.items)
     || value.items.length > Number(value.total))
     throw new Error("INVALID_CATALOG_CONTRACT");
@@ -63,13 +63,13 @@ export function parseCatalog(value: unknown): CatalogSnapshot {
       || works.has(item.identifier)
       || !(item.rank === null || integer(item.rank))
       || !integer(item.sourcePosition)
-     
+
       || !integer(item.arrivalSequence)
       || Number(item.arrivalSequence) <= lastArrival
       || !["READY", "FAILED", "PENDING", "RUNNING"].includes(String(item.status))
       || !unit(item.title)
       || !unit(item.author)
-     
+
       || !unit(item.synopsis)
       || !unit(item.statusText)
       || typeof item.isShortStory !== "boolean"

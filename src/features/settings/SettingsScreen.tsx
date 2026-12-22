@@ -206,4 +206,3 @@ const useStyles = createThemedStyles(colors => StyleSheet.create({
   footer: { alignItems: "center", paddingTop: 36, gap: 10 },
   footerTagline: { fontSize: 12, lineHeight: 20, color: colors.muted },
 }));
-
