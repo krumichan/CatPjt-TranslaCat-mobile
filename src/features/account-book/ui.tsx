@@ -13,7 +13,7 @@ export const useLedgerStyles = createThemedStyles(colors => {
   return StyleSheet.create({
     screen: { flex: 1, backgroundColor: colors.background },
     screenBody: { width: "100%", maxWidth: 680, alignSelf: "center", padding: 16, gap: 16 },
-    hero: { borderRadius: 24, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.surface, padding: 24, gap: 16 },
+    hero: { borderRadius: 24, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.surface, padding: 16, gap: 12 },
     heading: { fontSize: 30, lineHeight: 38, fontWeight: "900", color: colors.ink },
     detailHeading: { fontSize: 24, lineHeight: 32, fontWeight: "800", color: colors.ink },
     eyebrow: { fontSize: 12, lineHeight: 18, letterSpacing: 1.2, fontWeight: "700", color: accent },
@@ -66,6 +66,7 @@ export const useLedgerStyles = createThemedStyles(colors => {
   });
 });
 
+/** 장부 화면 콘텐츠를 안전 영역과 스크롤 안에 배치한다. 하단 시스템 영역만큼 최소 여백을 확보한다. */
 export function LedgerScreen({ children }: { children: ReactNode }) {
   const styles = useLedgerStyles();
   const insets = useSafeAreaInsets();
@@ -87,6 +88,7 @@ export function Button({ label, onPress, secondary = false, disabled = false }: 
   </Pressable>;
 }
 
+/** 현재 값을 옵션 이름으로 표시해 선택 결과를 부모에 전달한다. 선택기 진입 시 기존 입력 키보드를 먼저 닫는다. */
 export function SelectField({ label, value, options, onChange }: {
   label: string; value: string; options: { value: string; label: string }[]; onChange: (value: string) => void;
 }) {
@@ -119,6 +121,7 @@ export function Card({ title, children }: { title?: string; children: ReactNode 
   return <View style={styles.card}>{title && <Text accessibilityRole="header" style={styles.title}>{title}</Text>}{children}</View>;
 }
 
+/** 외부 값과 변경 콜백으로 입력을 제어한다. 자리표시자 유무와 별개로 접근성 이름은 항상 제공한다. */
 export function Field({ label, value, onChange, numeric, multiline, maxLength = 500, disabled = false, placeholder }: {
   label: string; value: string; onChange: (v: string) => void; numeric?: boolean; multiline?: boolean; maxLength?: number; disabled?: boolean; placeholder?: string;
 }) {
@@ -138,6 +141,7 @@ export function Choices<T extends string>({ value, values, onChange, disabled = 
       onPress={() => onChange(item.value)} style={[styles.chip, equalWidth && styles.equalChip, value === item.value && styles.selected]}><Text style={[styles.text, equalWidth && styles.centered, value === item.value && styles.selectedText]}>{item.label}</Text></Pressable>)}</View></View>;
 }
 
+/** 명시된 메시지를 우선 표시하고, 없으면 전달된 장부 오류를 표시한다. 재시도 콜백이 있는 경우 버튼을 연결한다. */
 export function ErrorBox({ message, error, onRetry }: { message?: string | null; error?: unknown; onRetry?: () => void }) {
   const styles = useLedgerStyles();
   const text = message ?? (error ? bookError(error) : null);
@@ -150,8 +154,10 @@ export function Loading() {
   return <ActivityIndicator color={colors.blue} accessibilityLabel="가계부 불러오는 중" style={{ marginVertical: 20 }} />;
 }
 
+/** 장부용 모달 화면을 그린다. 작업 중에는 OS 뒤로 가기와 화면의 닫기 동작을 막는다. */
 export function Sheet({ title, children, onClose, busy = false }: { title: string; children: ReactNode; onClose: () => void; busy?: boolean }) {
   const styles = useLedgerStyles();
+  // iOS에서만 키보드 여백을 보정하고 Android는 기본 화면 크기 조정을 사용한다.
   return <Modal visible animationType="slide" onRequestClose={() => { if (!busy) onClose(); }}><SafeAreaView style={styles.sheet}>
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
       <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={styles.sheetBody}>
@@ -162,14 +168,20 @@ export function Sheet({ title, children, onClose, busy = false }: { title: strin
   </SafeAreaView></Modal>;
 }
 
+/** 기존 날짜에서 연·월을 열고, 실제로 존재하는 날을 선택하면 검증된 날짜 문자열을 넘긴다. */
 export function DateField({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
   const styles = useLedgerStyles();
   const [open, setOpen] = useState(false);
+
+  // 열기 전 현재 날짜를 기준으로 입력을 준비한다. 유효한 연도 범위에 속하는 달의 일수만 표시한다.
   const initial = /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : new Date().toISOString().slice(0, 10);
   const [year, setYear] = useState(initial.slice(0, 4)), [month, setMonth] = useState(Number(initial.slice(5, 7)));
   const days = Number(year) >= 2000 && Number(year) <= 9999 ? new Date(Number(year), month, 0).getDate() : 0;
   return <View style={styles.field}><Text style={styles.text}>{label}</Text><Button label={value || "날짜 선택"} secondary onPress={() => {
-    Keyboard.dismiss(); setYear(initial.slice(0, 4)); setMonth(Number(initial.slice(5, 7))); setOpen(true);
+    Keyboard.dismiss();
+    setYear(initial.slice(0, 4));
+    setMonth(Number(initial.slice(5, 7)));
+    setOpen(true);
   }} />{open && <Sheet title={label} onClose={() => setOpen(false)}>
     <Field label="연도" value={year} onChange={setYear} numeric maxLength={4} />
     <Choices value={String(month)} values={Array.from({ length: 12 }, (_, i) => ({ value: String(i + 1), label: `${i + 1}월` }))} onChange={v => setMonth(Number(v))} />

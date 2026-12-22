@@ -1,7 +1,7 @@
 import { useCallback, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { randomUUID } from "expo-crypto";
-import { useFocusEffect } from "expo-router";
+import { useFocusEffect, useLocalSearchParams } from "expo-router";
 import { TextInput } from "react-native";
 
 import { useAuth } from "@/auth/AuthProvider";
@@ -10,6 +10,7 @@ import { useAppTheme } from "@/ui/ThemeProvider";
 import { RequestState, ServiceCard, ServicePage, ServiceText } from "../ServicePage";
 import { playServiceAudio } from "../serviceAudio";
 import { useServiceCommand } from "../useServiceCommand";
+import { resumeListening } from "./resume";
 import { LearningEntry } from "./LearningEntry";
 import { useServiceQuery } from "../useServiceQuery";
 import type {
@@ -28,26 +29,50 @@ const working = (status: string) => ["SUBMITTED", "EVALUATING"].includes(status)
 export default function ListeningScreen() {
   return (
     <ServicePage title="듣기 연습" description="음원을 듣고 답안을 제출해 보세요.">
-      <LearningEntry><ListeningHome /></LearningEntry>
+      <LearningEntry><ListeningEntry /></LearningEntry>
     </ServicePage>
   );
 }
 
-function ListeningHome() {
+// 홈에서 들어오더라도 세션 ID를 경로로 받지 않는다. 방금 조회한 값이 만료되면 일반 목록으로 돌아간다.
+function ListeningEntry() {
+  const { resume } = useLocalSearchParams<{ resume?: string }>();
   const { api, sessionKey } = useAuth();
-  const [sessionId, setSessionId] = useState<number | null>(null);
+  const path = base + "/sessions/active";
+  const current = useQuery({
+    queryKey: ["services", sessionKey, "learning", "listening-active", path],
+    queryFn: ({ signal }) => api.request<ListeningActiveSession>(path, { signal }),
+    enabled: resume === "active",
+    refetchOnMount: "always",
+    retry: false,
+  });
+  if (resume !== "active") return <ListeningHome />;
+
+  if (!current.isFetchedAfterMount) return <RequestState pending />;
+  const existing = current.isSuccess ? resumeListening(current.data, current.dataUpdatedAt) : undefined;
+  return <ListeningHome initial={existing?.sessionId} />;
+}
+
+// 현재 계정의 진행 세션을 초기값으로만 사용한다. 목록으로 돌아올 때에는 같은 세트를 다시 열지 않는다.
+function ListeningHome({ initial }: { initial?: number }) {
+  const { api, sessionKey } = useAuth();
+  const [sessionId, setSessionId] = useState<number | null>(initial ?? null);
   const [dailyId, setDailyId] = useState<number | null>(null);
   const command = useServiceCommand();
   const statuses = useServiceQuery<ListeningDailyModeStatus[]>(["learning", "listening-modes"], base + "/today/status");
   const active = useServiceQuery<ListeningActiveSession>(["learning", "listening-active"], base + "/sessions/active");
+  // 준비 세트를 선택한 동안만 조회하고, 생성 또는 TTS가 남아 있을 때만 주기적으로 갱신한다.
   const daily = useQuery({
     queryKey: ["services", sessionKey, "listening-daily", dailyId],
     enabled: dailyId !== null && sessionId === null,
     queryFn: ({ signal }) => api.request<ListeningDailySet>(base + "/daily-sets/" + dailyId, { signal }),
     refetchInterval: query => {
       const set = query.state.data;
-      return !query.state.error && set && (set.status === "GENERATING" || set.generationInProgress
-        || set.items.some(item => item.status === "TTS_PENDING")) ? 2500 : false;
+      return !query.state.error && set && (
+        set.status === "GENERATING"
+        || set.generationInProgress
+        || set.items.some(item => item.status === "TTS_PENDING")
+      ) ? 2500 : false;
     },
   });
   if (sessionId) return <ListeningPractice sessionId={sessionId} onBack={() => {
@@ -56,6 +81,7 @@ function ListeningHome() {
     void active.refetch();
     void statuses.refetch();
   }} />;
+
   const existing = active.data?.active ? active.data.session : null;
   const dailySet = daily.data;
   return (
@@ -72,6 +98,8 @@ function ListeningHome() {
           <ActionRow key={mode} title={modeLabels[mode]}
             description={status?.dailySetId ? status.readyItemCount + "/" + status.targetItemCount + "문항 준비" : "오늘 문제 준비"}
             onPress={() => {
+              // 진행 세션 확인이 끝난 다음 완료 세션과 기존 준비 세트를 순서대로 확인한다.
+              // 재개할 대상이 모두 없을 때만 같은 모드 키로 생성 요청을 보낸다.
               if (command.busy || !active.isSuccess) return;
               if (status?.completed && status.latestSessionId) {
                 setSessionId(status.latestSessionId);
@@ -81,6 +109,7 @@ function ListeningHome() {
                 setDailyId(status.dailySetId);
                 return;
               }
+
               void command.run((client, signal, key) => client.request<ListeningDailySet>(base + "/daily-sets", {
                 method: "POST", body: { learningMode: mode, idempotencyKey: key("daily:" + mode) }, signal,
               }), value => { setDailyId(value.dailySetId); void statuses.refetch(); });
@@ -111,6 +140,8 @@ function ListeningHome() {
   );
 }
 
+// 지정된 듣기 세션을 조회해 문항 이동·답안 화면과 완료 동작을 제공한다.
+// 평가나 문항 생성이 진행 중인 동안 세션을 다시 조회한다.
 function ListeningPractice({ sessionId, onBack }: { sessionId: number; onBack: () => void }) {
   const { api, sessionKey } = useAuth();
   const [selected, setSelected] = useState<number | null>(null);
@@ -120,18 +151,27 @@ function ListeningPractice({ sessionId, onBack }: { sessionId: number; onBack: (
   const result = useQuery({
     queryKey: ["services", sessionKey, "listening", sessionId],
     queryFn: ({ signal }) => api.request<ListeningSession>(sessionPath, { signal }),
-    refetchInterval: query => !query.state.error && query.state.data
-      && (query.state.data.status === "EVALUATING" || query.state.data.generationInProgress || query.state.data.attempts.some(attempt => working(attempt.status))) ? 2500 : false,
+    refetchInterval: query => !query.state.error && query.state.data && (
+      query.state.data.status === "EVALUATING"
+      || query.state.data.generationInProgress
+      || query.state.data.attempts.some(attempt => working(attempt.status))
+    ) ? 2500 : false,
   });
   const session = result.data;
+  // 사용자가 고른 문항을 우선 유지한다. 선택이 사라졌으면 작성 가능한 문항부터 보여 준다.
   const attempts = session?.attempts ?? [];
   const selectedAttempt = attempts.find(item => item.itemId === selected) ?? attempts.find(item => editable(item.status)) ?? attempts.at(0);
   const index = attempts.indexOf(selectedAttempt!);
   const itemPath = selectedAttempt ? sessionPath + "/items/" + selectedAttempt.itemId : null;
   const item = useServiceQuery<ListeningItem>(["learning", "listening-item"], itemPath);
+
+  // 생성 목표에 도달하고 작성 가능한 문항이 남지 않았을 때만 완료 요청을 연다.
   const completed = session?.status === "COMPLETED";
-  const canComplete = session && !completed && session.status !== "ABANDONED"
-    && attempts.length > 0 && attempts.length >= (session.targetItemCount ?? attempts.length)
+  const canComplete = session
+    && !completed
+    && session.status !== "ABANDONED"
+    && attempts.length > 0
+    && attempts.length >= (session.targetItemCount ?? attempts.length)
     && attempts.every(attempt => !editable(attempt.status));
   return (
     <>
@@ -158,6 +198,7 @@ function ListeningPractice({ sessionId, onBack }: { sessionId: number; onBack: (
   );
 }
 
+// 단일 듣기 시도의 재생·답안·정답 표시를 맡는다. 서버 변경 성공 뒤 refresh로 문항과 세션을 갱신한다.
 function ListeningQuestion({ item, refresh }: { item: ListeningItem; refresh: () => Promise<void> }) {
   const { api } = useAuth();
   const { colors } = useAppTheme();
@@ -169,20 +210,28 @@ function ListeningQuestion({ item, refresh }: { item: ListeningItem; refresh: ()
   const audio = useRef<AbortController | null>(null);
   const attempt = item.attempt;
   const attemptPath = base + "/attempts/" + attempt.attemptId;
+
+  // 현재 시도에서 선택된 과제만 표시하고, 편집 중인 답안을 서버에 저장된 값보다 우선한다.
   const tasks = attempt.tasks.filter(task => task.status !== "NOT_SELECTED" && taskLabels[task.taskType]);
   const values = tasks.map(task => (drafts[task.taskType] ?? task.answerText ?? "").trim());
+
+  // 화면에서 벗어나면 이 문항이 소유한 오디오 요청과 재생을 중단한다.
   useFocusEffect(useCallback(() => () => { audio.current?.abort(); audio.current = null; setPlaying(false); }, []));
 
+  // 보통 또는 저속 재생 하나만 시작한다. 요청·기록·재생은 한 취소 신호를 쓰며 실패는 이 문항에 표시한다.
   async function play(slow: boolean) {
     if (audio.current) return;
+
     const controller = new AbortController();
     audio.current = controller;
     setPlaying(true);
     setAudioError(false);
     const timer = setTimeout(() => controller.abort(), 60_000);
     try {
+      // 내려받기에 성공한 음원만 재생 기록 대상으로 삼는다.
       const sound = await api.requestAudio(base + "/items/" + item.itemId + "/audio", controller.signal);
-      // 웹과 같은 재생 종류를 제출 전에 기록한다.
+
+      // 실제로 소리를 내기 전에 이 시도의 재생 종류를 서버에 남겨 웹과 같은 이력을 유지한다.
       await api.request(base + "/sessions/" + item.sessionId + "/items/" + item.itemId + "/playbacks", {
         method: "POST", body: { attemptId: attempt.attemptId, playbackType: slow ? "SLOW" : "NORMAL", clientEventId: randomUUID() },
         signal: controller.signal,
@@ -191,6 +240,7 @@ function ListeningQuestion({ item, refresh }: { item: ListeningItem; refresh: ()
     } catch {
       if (!controller.signal.aborted) setAudioError(true);
     } finally {
+      // 늦게 끝난 이전 재생이 새 재생의 버튼 상태를 초기화하지 않도록 소유권을 확인한다.
       clearTimeout(timer);
       if (audio.current === controller) {
         audio.current = null;

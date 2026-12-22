@@ -7,6 +7,7 @@ import { useAppLanguage } from "@/ui/AppLanguageProvider";
 import { ActionRow, Button } from "@/ui/components";
 import { RequestState, ServiceCard, ServicePage, ServiceText } from "../ServicePage";
 import { LearningEntry } from "./LearningEntry";
+import { resumeMode, type TodayStatus } from "./resume";
 import { useServiceQuery } from "../useServiceQuery";
 
 type Domain = "READING" | "VOCABULARY";
@@ -18,7 +19,6 @@ const modes = {
 };
 type Mode = keyof typeof modes;
 type Availability = { mode: Mode; generationAvailable: boolean };
-type TodayStatus = { mode: string; answeredCount: number; questionCount: number };
 type PracticeQuestion = {
   questionId: number;
   questionType: "SINGLE_CHOICE" | "ORDERING";
@@ -48,8 +48,9 @@ type PracticeSet = {
 const base = "/language-learning/practice";
 const pending = (set: PracticeSet | undefined) => set?.generationStatus === "PENDING" || set?.generationStatus === "GENERATING";
 
+/** 경로의 영역과 초점에 맞는 서버 연습을 연다. 알 수 없는 영역 값은 읽기 연습으로 처리한다. */
 export default function PracticeScreen() {
-  const params = useLocalSearchParams<{ domain?: string; focus?: string }>();
+  const params = useLocalSearchParams<{ domain?: string; focus?: string; resume?: string }>();
   const { t } = useAppLanguage();
   const domain: Domain = params.domain === "VOCABULARY" ? "VOCABULARY" : "READING";
   const contextOnly = domain === "READING" && params.focus === "context";
@@ -57,17 +58,37 @@ export default function PracticeScreen() {
   return (
     <ServicePage title={title}
       description="오늘 문제를 풀고 서버에 저장된 결과를 확인하세요.">
-      <LearningEntry><PracticeModes key={domain + ":" + contextOnly} domain={domain} contextOnly={contextOnly} /></LearningEntry>
+      <LearningEntry><PracticeEntry key={domain + ":" + contextOnly} domain={domain} contextOnly={contextOnly}
+        requested={typeof params.resume === "string" ? params.resume : undefined} /></LearningEntry>
     </ServicePage>
   );
 }
 
-function PracticeModes({ domain, contextOnly }: { domain: Domain; contextOnly: boolean }) {
-  const [mode, setMode] = useState<Mode | null>(null);
-  const availability = useServiceQuery<Availability[]>(["learning", "reading-availability"],
-    domain === "READING" && !mode ? base + "/today/availability" : null);
+// 이어서 풀기를 선택한 경우에만 오늘 세트가 확인될 때까지 초기 모드 결정을 보류한다.
+function PracticeEntry({ domain, contextOnly, requested }: {
+  domain: Domain; contextOnly: boolean; requested?: string;
+}) {
   const today = useServiceQuery<TodayStatus[]>(["learning", "practice-status"],
     base + "/today/status?domain=" + domain);
+  if (requested && today.isPending) return <RequestState pending />;
+
+  const next = requested && today.isSuccess ? resumeMode(domain, today.data, requested) : undefined;
+  const initial = next && (next === "CONTEXT_INFERENCE") === contextOnly ? next : null;
+  return <PracticeModes domain={domain} contextOnly={contextOnly} today={today} initial={initial} />;
+}
+
+// 홈의 요청은 초기값으로만 사용해 목록으로 돌아왔을 때 이전 세트를 다시 열지 않는다.
+function PracticeModes({ domain, contextOnly, today, initial }: {
+  domain: Domain;
+  contextOnly: boolean;
+  today: ReturnType<typeof useServiceQuery<TodayStatus[]>>;
+  initial: Mode | null;
+}) {
+  const [mode, setMode] = useState<Mode | null>(initial);
+  const availability = useServiceQuery<Availability[]>(["learning", "reading-availability"],
+    domain === "READING" && !mode ? base + "/today/availability" : null);
+
+  // 잠시 생성할 수 없는 모드여도 오늘 세트가 이미 존재하면 이어서 풀 수 있게 유지한다.
   const readingModes: Mode[] = contextOnly ? ["CONTEXT_INFERENCE"] : ["COMPREHENSION", "STRUCTURE"];
   const available: Mode[] = domain === "VOCABULARY" ? ["CONTEXTUAL_CHOICE"] : readingModes.filter(value =>
     availability.data?.some(entry => entry.mode === value && entry.generationAvailable)
@@ -97,6 +118,7 @@ function PracticeModes({ domain, contextOnly }: { domain: Domain; contextOnly: b
   );
 }
 
+// 현재 계정·영역·모드의 연습 묶음을 연다. 답안과 생성 재시도를 서버에 보내고 결과를 갱신한다.
 function PracticeSession({ domain, mode, onBack }: { domain: Domain; mode: Mode; onBack: () => void }) {
   const { api, sessionKey, isCurrentSession } = useAuth();
   const client = useQueryClient();
@@ -109,6 +131,7 @@ function PracticeSession({ domain, mode, onBack }: { domain: Domain; mode: Mode;
   const query = useQuery({
     queryKey: key,
     queryFn: ({ signal }) => {
+      // 세트 ID를 받은 뒤에는 그 ID로 조회해 아직 생성 중인 같은 세트를 추적한다.
       const previous = client.getQueryData<PracticeSet>(key);
       return api.request<PracticeSet>(
         previous ? base + "/sets/" + previous.practiceSetId : base + "/today?" + new URLSearchParams({ domain, mode }), { signal });
@@ -117,14 +140,18 @@ function PracticeSession({ domain, mode, onBack }: { domain: Domain; mode: Mode;
     refetchOnWindowFocus: false,
   });
   const set = query.data;
+
+  // 목록으로 돌아가거나 모드가 바뀌면 이 세션에서 시작한 저장 요청을 중단한다.
   useEffect(() => () => {
     operation.current?.abort();
     operation.current = null;
   }, []);
 
-  // 문제 이동 이후 늦은 저장 응답도 원래 세트만 갱신한다.
+  // 활성 세트에 답안 또는 생성 재시도를 한 번에 하나 보낸다.
+  // 같은 로그인 세션과 요청이 유지될 때만 오류를 표시하거나 연습과 관련 목록을 갱신한다.
   async function save(path: string, body?: { answer: string[] }) {
     if (operation.current || !set) return;
+
     const abort = new AbortController();
     operation.current = abort;
     setBusy(true);
@@ -132,14 +159,18 @@ function PracticeSession({ domain, mode, onBack }: { domain: Domain; mode: Mode;
     const timer = setTimeout(() => abort.abort(), 60_000);
     try {
       await api.request(path, { method: "POST", body, signal: abort.signal });
+
+      // 원래 세트의 진행도를 먼저 받은 뒤 재사용되는 대시보드·이력 캐시를 무효화한다.
       if (isCurrentSession(sessionKey) && operation.current === abort) {
         await query.refetch();
+        await client.invalidateQueries({ queryKey: ["services", sessionKey, "learning", "practice-status"] });
         await client.invalidateQueries({ queryKey: ["services", sessionKey, "learning", "dashboard"] });
         await client.invalidateQueries({ queryKey: ["services", sessionKey, "learning", "history"] });
       }
     } catch (failure) {
       if (isCurrentSession(sessionKey) && operation.current === abort) setError(failure);
     } finally {
+      // 이전 요청의 종료가 새 요청의 표시 상태를 지우지 않도록 소유 여부를 확인한다.
       clearTimeout(timer);
       if (operation.current === abort) {
         operation.current = null;
@@ -148,6 +179,7 @@ function PracticeSession({ domain, mode, onBack }: { domain: Domain; mode: Mode;
     }
   }
 
+  // 사용자가 보고 있던 문항을 유지해 제출 결과를 바로 볼 수 있게 한다.
   const questions = set?.questions ?? [];
   const question = questions.find(item => item.questionId === questionId)
     ?? questions.find(item => !item.answered)
@@ -182,11 +214,14 @@ function PracticeSession({ domain, mode, onBack }: { domain: Domain; mode: Mode;
   );
 }
 
+// 단일 문항의 선택 답안과 저장된 채점을 표시한다.
+// 선택형은 하나, 순서형은 전체 보기를 선택했을 때 선택 키 배열을 부모에 전달한다.
 function Question({ question, busy, onSubmit }: {
   question: PracticeQuestion; busy: boolean; onSubmit: (answer: string[]) => void;
 }) {
   const [answer, setAnswer] = useState<string[]>([]);
   const ordering = question.questionType === "ORDERING";
+  // 공식 정답자는 잠그고 오답 재제출 여부는 서버가 준 문항 상태를 따른다.
   const editable = !question.correct && (!question.answered || question.canRetry);
   return (
     <ServiceCard>

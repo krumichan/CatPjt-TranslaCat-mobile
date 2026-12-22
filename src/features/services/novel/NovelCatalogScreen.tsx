@@ -21,18 +21,20 @@ const identifierPattern = /^[a-zA-Z0-9_-]{1,160}$/;
 export default function NovelCatalogScreen() {
   const { t } = useAppLanguage();
   return (
-    <ServicePage title={t("소설", "小説")} description={t("플랫폼을 골라 작품을 찾고 읽어보세요.", "プラットフォームを選んで作品を探しましょう。")}>
+    <ServicePage scene="novels" title={t("소설", "小説")} description={t("작품을 검색하고 읽어보세요.", "好きな作品を見つけよう。")}>
       <PlatformList />
     </ServicePage>
   );
 }
 
+// 지원 플랫폼을 조회하고 선택한 플랫폼의 검색 화면을 연다. 표시 언어가 바뀌면 검색 입력도 새로 연다.
 function PlatformList() {
   const { language, t } = useAppLanguage();
   const catalogLanguage = language === "jp" ? "ja" : "ko";
   const [platform, setPlatform] = useState<NovelPlatform | null>(null);
   const platforms = useServiceQuery<NovelPlatform[]>(["novel", "platforms"], "/platforms");
 
+  // 플랫폼과 목록 표시 언어를 함께 키로 사용해 작업 중인 탐색 응답이 다른 조합으로 전달되지 않게 한다.
   if (platform) {
     return (
       <>
@@ -53,6 +55,7 @@ function PlatformList() {
   );
 }
 
+// 플랫폼의 검색·장르 순위를 요청한다. 사용자가 새 검색 조건이나 페이지를 골랐을 때 새 시도 키를 발급한다.
 function CatalogForm({ platform, catalogLanguage }: { platform: NovelPlatform; catalogLanguage: CatalogSelector["language"] }) {
   const { t } = useAppLanguage();
   const { colors } = useAppTheme();
@@ -62,6 +65,8 @@ function CatalogForm({ platform, catalogLanguage }: { platform: NovelPlatform; c
   const [attempt, setAttempt] = useState("");
   const code = platform.code.toLowerCase();
   const genreQuery = useServiceQuery<NovelGenre[]>(["novel", code, "genres"], "/" + code + "/genres");
+
+  // 순위 기간 경로에서는 서버가 사용하는 플랫폼 별칭을 적용하고 장르를 고른 뒤 조회한다.
   const periodCode = code === "syosyetu" ? "syosetu" : code;
   const periods = useServiceQuery<RankingPeriod[]>(["novel", periodCode, "periods"],
     genre ? "/" + periodCode + "/ranking/periods" : null);
@@ -102,6 +107,7 @@ function CatalogForm({ platform, catalogLanguage }: { platform: NovelPlatform; c
   );
 }
 
+// 장르의 순위 기간을 조회 결과로 표시한다. 선택한 경우에만 장르 ID와 기간 코드를 호출자에 넘긴다.
 function RankingChoices({ genre, query, onSelect }: {
   genre: NovelGenre;
   query: ReturnType<typeof useServiceQuery<RankingPeriod[]>>;
@@ -120,6 +126,7 @@ function RankingChoices({ genre, query, onSelect }: {
   );
 }
 
+// 계정과 요청 시도에 해당하는 카탈로그를 표시한다. 서버가 준비 중일 때 같은 스냅샷을 이어서 읽는다.
 function CatalogResults({ platform, selector, attempt, onSelect }: {
   platform: string; selector: CatalogSelector; attempt: string; onSelect: (selector: CatalogSelector) => void;
 }) {
@@ -132,12 +139,18 @@ function CatalogResults({ platform, selector, attempt, onSelect }: {
   const response = useQuery({
     queryKey,
     queryFn: async ({ signal }) => {
+      // 첫 요청만 시도 키를 붙여 등록하고 스냅샷 ID가 생긴 다음에는 진행 상태를 조회한다.
       const previous = client.getQueryData<CatalogSnapshot>(queryKey);
       const value = previous
         ? await api.request(base + "/" + previous.snapshotId, { signal })
         : await api.request(base, { method: "POST", body: { ...selector, idempotencyKey: attempt }, signal });
+
+      // 반환된 검색 조건과 기존 스냅샷의 전이 규칙을 확인한 뒤 새 목록을 사용한다.
       const next = parseCatalog(value);
-      if (catalogSelectorKey(next.selector) !== catalogSelectorKey(selector) || (previous && !acceptCatalog(previous, next))) {
+      if (
+        catalogSelectorKey(next.selector) !== catalogSelectorKey(selector)
+        || (previous && !acceptCatalog(previous, next))
+      ) {
         throw new Error("INVALID_CATALOG_UPDATE");
       }
       return next;
