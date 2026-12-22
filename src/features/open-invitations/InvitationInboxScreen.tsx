@@ -8,25 +8,31 @@ import { createChatService } from "@/features/chat/service";
 import { useActivityGate } from "@/realtime/useActivity";
 import { publishAttentionChange } from "@/notifications/attention-changes";
 import { BackButton, Button, PageHeading, Screen } from "@/ui/components";
-import { colors } from "@/ui/theme";
+import { createThemedStyles, useAppTheme } from "@/ui/ThemeProvider";
 
 import { blockedInvitationReason, createInvitationPreviewController, emptyInvitationPreview, invitationError } from "./preview-controller";
 import { invitationKeys } from "./queries";
 import { createOpenInvitationService } from "./service";
 
+/** 활성 로그인에서 받은 초대 또는 알림이 지정한 초대 한 건을 연다. 계정마다 읽지 않은 수와 목록을 구분한다. */
 export default function InvitationInboxScreen({ notificationId }: { notificationId: string | null }) {
+  const styles = useStyles();
+  const { colors } = useAppTheme();
   const auth = useAuth();
   const router = useRouter();
   const { active, isActive } = useActivityGate();
   const service = useMemo(() => createOpenInvitationService(auth.api), [auth.api]);
   const enabled = active && auth.status === "signedIn" && !!auth.sessionKey;
+  // 알림의 상세를 직접 열 때는 목록과 요약 조회를 시작하지 않는다.
   const listing = useInfiniteQuery({
     queryKey: invitationKeys.list(auth.sessionKey), queryFn: ({ pageParam, signal }) => service.list(pageParam, signal),
     initialPageParam: null as string | null, getNextPageParam: page => page.hasNext ? page.nextCursorId ?? undefined : undefined,
     enabled: enabled && !notificationId, staleTime: 0, retry: false, refetchInterval: enabled ? 30000 : false,
   });
-  const summary = useQuery({ queryKey: invitationKeys.summary(auth.sessionKey), queryFn: ({ signal }) => service.summary(signal),
-    enabled: enabled && !notificationId, staleTime: 0, retry: false, refetchInterval: enabled ? 30000 : false });
+  const summary = useQuery({
+    queryKey: invitationKeys.summary(auth.sessionKey), queryFn: ({ signal }) => service.summary(signal),
+    enabled: enabled && !notificationId, staleTime: 0, retry: false, refetchInterval: enabled ? 30000 : false
+  });
   const items = [...new Map((listing.data?.pages.flatMap(page => page.items) ?? []).map(item => [item.id, item])).values()];
   const back = () => router.canGoBack() ? router.back() : router.replace("/");
 
@@ -61,7 +67,10 @@ export default function InvitationInboxScreen({ notificationId }: { notification
   </Screen></KeyboardAvoidingView>;
 }
 
+// 선택한 초대의 방과 참여 상태를 확인한다. 방별 프로필로 참여하며, 상태가 불확실하면 먼저 서버에서 확인한다.
 function InvitationPreview({ notificationId, isActive }: { notificationId: string; isActive: () => boolean }) {
+  const styles = useStyles();
+  const { colors } = useAppTheme();
   const { api, sessionKey, isCurrentSession } = useAuth();
   const router = useRouter();
   const queryClient = useQueryClient();
@@ -70,6 +79,8 @@ function InvitationPreview({ notificationId, isActive }: { notificationId: strin
   const owner = useRef<ReturnType<typeof createInvitationPreviewController> | null>(null);
   useEffect(() => {
     if (!sessionKey) return;
+
+    // 초대와 로그인 세션을 함께 고정해 이전 초대의 읽음·방 열기 결과가 새 화면에 반영되지 않게 한다.
     const controller = createInvitationPreviewController(createOpenInvitationService(api), createChatService(api),
       notificationId, `${sessionKey}:${notificationId}`, () => isActive() && isCurrentSession(sessionKey), setState,
       roomId => router.replace({ pathname: "/chat/[roomId]", params: { roomId } }),
@@ -113,7 +124,7 @@ function InvitationPreview({ notificationId, isActive }: { notificationId: strin
   </View>;
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(colors => StyleSheet.create({
   body: { gap: 14 },
   card: { gap: 12, padding: 20, borderRadius: 22, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.line },
   title: { fontSize: 18, lineHeight: 27, fontWeight: "700", color: colors.ink },
@@ -121,7 +132,9 @@ const styles = StyleSheet.create({
   small: { color: colors.muted, fontSize: 12, lineHeight: 20 },
   meta: { color: colors.blueDark, fontSize: 13, lineHeight: 21, fontWeight: "700" },
   link: { color: colors.blueDark, fontSize: 14, lineHeight: 22, fontWeight: "700" },
-  error: { color: "#9E3542", fontSize: 13, lineHeight: 22 },
-  input: { minHeight: 50, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.line, borderRadius: 16,
-    paddingHorizontal: 15, paddingVertical: 13, color: colors.ink, fontSize: 14, lineHeight: 22 },
-});
+  error: { color: colors.danger, fontSize: 13, lineHeight: 22 },
+  input: {
+    minHeight: 50, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.line, borderRadius: 16,
+    paddingHorizontal: 15, paddingVertical: 13, color: colors.ink, fontSize: 14, lineHeight: 22
+  },
+}));

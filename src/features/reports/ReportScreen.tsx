@@ -6,13 +6,14 @@ import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { useAuth } from "@/auth/AuthProvider";
 import { useActivityGate } from "@/realtime/useActivity";
 import { BackButton, Button, InfoCard, PageHeading, Screen } from "@/ui/components";
-import { colors } from "@/ui/theme";
+import { createThemedStyles } from "@/ui/ThemeProvider";
 
 import { createReportController, emptyReportState } from "./controller";
 import { createReportService, reportReasons, type ReportReason, type ReportTarget } from "./service";
 
 /** 확인된 신고 대상의 사유와 상세를 받아 현재 계정 컨트롤러에 전달한다. 접수 확인은 같은 대상과 동의에만 적용한다. */
 export default function ReportScreen({ roomId, target }: { roomId: string; target: ReportTarget | null }) {
+  const styles = useStyles();
   const router = useRouter();
   const { api, status, sessionKey, isCurrentSession } = useAuth();
   const { active, isActive } = useActivityGate();
@@ -68,7 +69,7 @@ export default function ReportScreen({ roomId, target }: { roomId: string; targe
   </Screen>;
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(colors => StyleSheet.create({
   card: { borderRadius: 22, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.surface, padding: 20, gap: 16, marginTop: 16 },
   title: { fontSize: 18, lineHeight: 27, fontWeight: "700", color: colors.ink },
   reasons: { gap: 10 },
@@ -78,4 +79,4 @@ const styles = StyleSheet.create({
   description: { color: colors.muted, fontSize: 14, lineHeight: 24 },
   input: { minHeight: 120, maxHeight: 240, borderWidth: 1, borderColor: colors.line, borderRadius: 14, padding: 14, fontSize: 15, lineHeight: 24, textAlignVertical: "top", color: colors.ink },
   error: { color: colors.danger, fontSize: 14, lineHeight: 23 },
-});
+}));

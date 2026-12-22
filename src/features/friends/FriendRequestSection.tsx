@@ -2,10 +2,10 @@ import { ActivityIndicator, Text, View } from "react-native";
 
 import { chatErrorMessage } from "@/features/chat/service";
 import { Button } from "@/ui/components";
-import { colors } from "@/ui/theme";
+import { useAppTheme } from "@/ui/ThemeProvider";
 
 import type { FriendRequestEntry } from "./service";
-import { styles } from "./friends-styles";
+import { useFriendsStyles } from "./friends-styles";
 
 type RequestAction = "accept" | "reject" | "cancel";
 
@@ -20,6 +20,8 @@ interface Props {
 
 /** 처리 대기인 친구 요청을 표시한다. 받은 요청은 수락·거절을, 보낸 요청은 취소를 상위 화면에 전달한다. */
 export function FriendRequestSection({ direction, requests, pending, error, disabled, onRespond }: Props) {
+  const styles = useFriendsStyles();
+  const { colors } = useAppTheme();
   const received = direction === "received";
 
   return (

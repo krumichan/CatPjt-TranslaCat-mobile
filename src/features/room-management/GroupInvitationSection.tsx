@@ -1,9 +1,9 @@
 import { Pressable, Text, TextInput, View } from "react-native";
 
 import type { FriendEntry } from "@/features/friends/service";
-import { colors } from "@/ui/theme";
+import { useAppTheme } from "@/ui/ThemeProvider";
 
-import { ManagementAction, ManagementCard, ParticipantIdentity, managementStyles as styles } from "./RoomManagementComponents";
+import { ManagementAction, ManagementCard, ParticipantIdentity, useManagementStyles } from "./RoomManagementComponents";
 
 interface GroupInvitationSectionProps {
   friendsError: string | null;
@@ -22,11 +22,15 @@ interface GroupInvitationSectionProps {
   onInvite: () => void;
 }
 
+/** 상위 화면이 계산한 초대 후보와 선택 상태를 표시한다. 입력·선택·보내기는 전달받은 콜백에 맡긴다. */
 export function GroupInvitationSection({
   friendsError, inviteFriends, selected, selectedCount, visibleFriends, publicIds, enteredIdCount,
   disabled, busy, onPublicIdsChange, onToggleFriend, onShowMore, onReset, onInvite,
 }: GroupInvitationSectionProps) {
-  // 현재 초대 대상의 표시와 입력만 맡고, 선택·권한 확인과 실제 초대는 상위 화면이 처리한다.
+  const styles = useManagementStyles();
+  const { colors } = useAppTheme();
+
+  // 친구 조회가 실패하면 친구 선택을 막되, 직접 입력한 ID로 초대하는 경로는 유지한다.
   return <ManagementCard title="그룹에 초대하기" description="친구를 선택하거나 TranslaCat ID를 입력해 초대하세요. 이미 참여 중인 사람은 제외돼요.">
     {friendsError && <Text accessibilityRole="alert" style={styles.copy}>{friendsError}</Text>}
     {inviteFriends.length > 0 && <>
@@ -49,7 +53,10 @@ export function GroupInvitationSection({
     <TextInput accessibilityLabel="초대할 TranslaCat ID" value={publicIds} onChangeText={onPublicIdsChange} editable={!disabled}
       autoCapitalize="none" autoCorrect={false} multiline maxLength={1000} placeholder="ID를 쉼표나 줄바꿈으로 구분해 입력" placeholderTextColor={colors.faint} style={styles.input} />
     <Text style={styles.small}>친구 {selectedCount}명 · 입력한 ID {enteredIdCount}개</Text>
-    <ManagementAction label={busy ? "초대 처리 중…" : "선택한 사람 초대"} disabled={disabled || selectedCount + enteredIdCount === 0}
-      onPress={onInvite} />
+    <ManagementAction
+      label={busy ? "초대 처리 중…" : "선택한 사람 초대"}
+      disabled={disabled || selectedCount + enteredIdCount === 0}
+      onPress={onInvite}
+    />
   </ManagementCard>;
 }

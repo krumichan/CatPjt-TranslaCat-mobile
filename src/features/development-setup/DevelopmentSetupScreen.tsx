@@ -7,10 +7,11 @@ import { runtime } from "@/config/runtime";
 import { acquireDevelopmentPushToken, DevelopmentSetupError, showLocalNotificationTest } from "@/notifications/device";
 import { parseChatNotification } from "@/notifications/intent";
 import { BackButton, Button, InfoCard, PageHeading, Screen } from "@/ui/components";
-import { colors } from "@/ui/theme";
+import { createThemedStyles } from "@/ui/ThemeProvider";
 
 /** 실기기 개발 빌드에서 로컬 알림과 푸시 토큰을 확인한다. */
 export function DevelopmentSetupScreen() {
+  const styles = useStyles();
   const router = useRouter();
   const [token, setToken] = useState<string | null>(null);
   const [message, setMessage] = useState("실기기 개발 빌드에서 알림 권한과 토큰을 확인할 수 있어요.");
@@ -79,10 +80,10 @@ export function DevelopmentSetupScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(colors => StyleSheet.create({
   actions: { gap: 12, marginTop: 16 },
   message: { color: colors.muted, lineHeight: 23, marginVertical: 16 },
   tokenCard: { padding: 16, backgroundColor: colors.surface, borderRadius: 18, gap: 12 },
   label: { color: colors.ink, fontWeight: "700" },
   token: { color: colors.ink, fontSize: 12, lineHeight: 20 },
-});
+}));

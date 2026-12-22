@@ -1,18 +1,27 @@
 import type { ReactNode } from "react";
+import { useAppLanguage } from "@/ui/AppLanguageProvider";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { BrandWordmark } from "@/ui/Brand";
 import { TabIcon, type IconKind } from "@/ui/TabIcon";
-import { colors } from "@/ui/theme";
+import { createThemedStyles, useAppTheme } from "./ThemeProvider";
 
 export { BrandMark, BrandWordmark } from "@/ui/Brand";
 
-export function Screen({ children }: { children: ReactNode }) {
+/** 화면 내용을 안전 영역 안에서 스크롤한다. fixedHeader는 스크롤 밖에 두고 topInset으로 상단 여백 적용을 선택한다. */
+export function Screen({ children, topInset = true, fixedHeader }: {
+  children: ReactNode;
+  topInset?: boolean;
+  fixedHeader?: ReactNode;
+}) {
+  const styles = useStyles();
+  // 아래 시스템 영역과 콘텐츠 최소 여백을 함께 만족하도록 현재 기기의 안전 영역을 읽는다.
   const insets = useSafeAreaInsets();
 
   return (
-    <SafeAreaView style={styles.screen} edges={["top", "left", "right"]}>
+    <SafeAreaView style={styles.screen} edges={topInset ? ["top", "left", "right"] : ["left", "right"]}>
+      {fixedHeader && <View style={[styles.content, styles.fixedHeader]}>{fixedHeader}</View>}
       <ScrollView
         contentContainerStyle={[
           styles.scrollContent,
@@ -27,13 +36,15 @@ export function Screen({ children }: { children: ReactNode }) {
   );
 }
 
-export function AppHeader() {
+/** 공용 브랜드와 현재 서비스 이름을 표시한다. label을 생략하면 채팅으로 표시한다. */
+export function AppHeader({ label = "채팅" }: { label?: string }) {
+  const styles = useStyles();
   return (
     <View style={styles.appHeader}>
-      <BrandWordmark />
+      <BrandWordmark width={146} />
       <View style={styles.serviceBadge}>
         <View style={styles.serviceDot} />
-        <Text style={styles.serviceLabel}>채팅</Text>
+        <Text style={styles.serviceLabel}>{label}</Text>
       </View>
     </View>
   );
@@ -46,6 +57,7 @@ export function StatusBadge({
   label: string;
   tone?: "neutral" | "success" | "warning";
 }) {
+  const styles = useStyles();
   return (
     <View style={[styles.statusBadge, tone === "success" && styles.successBadge, tone === "warning" && styles.warningBadge]}>
       <Text style={[styles.statusLabel, tone === "success" && styles.successLabel, tone === "warning" && styles.warningLabel]}>{label}</Text>
@@ -53,6 +65,7 @@ export function StatusBadge({
   );
 }
 
+/** 화면 제목을 접근성 헤더로, 설명을 별도 본문으로 표시한다. */
 export function PageHeading({
   title,
   description,
@@ -60,6 +73,7 @@ export function PageHeading({
   title: string;
   description: string;
 }) {
+  const styles = useStyles();
   return (
     <View style={styles.heading}>
       <Text accessibilityRole="header" style={styles.pageTitle}>
@@ -70,6 +84,7 @@ export function PageHeading({
   );
 }
 
+/** 플랫폼 Pressable에 동작과 표시 상태를 연결한다. 비활성 상태와 펼침 상태를 보조 기술에도 전달한다. */
 export function Button({
   label,
   onPress,
@@ -77,6 +92,7 @@ export function Button({
   disabled = false,
   leading,
   maxFontSizeMultiplier,
+  expanded,
 }: {
   label: string;
   onPress: () => void;
@@ -84,11 +100,14 @@ export function Button({
   disabled?: boolean;
   leading?: ReactNode;
   maxFontSizeMultiplier?: number;
+  expanded?: boolean;
 }) {
+  // 접근성 상태와 실제 비활성 상태의 출처를 맞춰 눌리지 않는 버튼이 동작 가능한 것으로 읽히지 않게 한다.
+  const styles = useStyles();
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityState={{ disabled }}
+      accessibilityState={{ disabled, expanded }}
       disabled={disabled}
       onPress={onPress}
       style={({ pressed }) => [
@@ -104,6 +123,7 @@ export function Button({
   );
 }
 
+/** 로그인 전 화면에 서비스 안내와 번역된 로그인 버튼을 표시한다. 버튼 동작은 onSignIn에 위임한다. */
 export function EmptyCard({
   kind,
   title,
@@ -115,6 +135,9 @@ export function EmptyCard({
   description: string;
   onSignIn: () => void;
 }) {
+  const styles = useStyles();
+  const { colors } = useAppTheme();
+  const { t } = useAppLanguage();
   return (
     <View style={styles.emptyCard}>
       <View style={styles.emptyArt} accessible={false}>
@@ -128,13 +151,14 @@ export function EmptyCard({
       <Text style={styles.cardTitle}>{title}</Text>
       <Text style={styles.cardDescription}>{description}</Text>
       <View style={styles.cardButton}>
-        <Button label="로그인하고 시작하기" onPress={onSignIn} />
+        <Button label={t("로그인하고 시작하기", "ログインして始める")} onPress={onSignIn} />
       </View>
     </View>
   );
 }
 
 export function InfoCard({ title, children }: { title: string; children: ReactNode }) {
+  const styles = useStyles();
   return (
     <View style={styles.infoCard}>
       <Text style={styles.infoTitle}>{title}</Text>
@@ -143,29 +167,34 @@ export function InfoCard({ title, children }: { title: string; children: ReactNo
   );
 }
 
+/** 접근성 뒤로 가기 레이블을 제공하고 눌렀을 때만 호출자가 넘긴 탐색 동작을 실행한다. */
 export function BackButton({ onPress }: { onPress: () => void }) {
+  const { t } = useAppLanguage();
+  const styles = useStyles();
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel="이전 화면으로"
+      accessibilityLabel={t("이전 화면으로", "前の画面に戻る")}
       onPress={onPress}
       style={styles.backButton}
     >
       <Text style={styles.backArrow} accessible={false}>‹</Text>
-      <Text style={styles.backLabel}>돌아가기</Text>
+      <Text style={styles.backLabel}>{t("돌아가기", "戻る")}</Text>
     </Pressable>
   );
 }
 
+/** 제목과 설명을 하나의 선택 행으로 표시한다. 보조 기술에는 장식 화살표 없이 단일 버튼으로 노출한다. */
 export function ActionRow({
   title,
   description,
   onPress,
 }: {
-  title: string;
-  description: string;
+  title: ReactNode;
+  description: ReactNode;
   onPress: () => void;
 }) {
+  const styles = useStyles();
   return (
     <Pressable
       accessibilityRole="button"
@@ -181,7 +210,7 @@ export function ActionRow({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(colors => StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },
   scrollContent: { flexGrow: 1 },
   content: {
@@ -190,15 +219,14 @@ const styles = StyleSheet.create({
     alignSelf: "center",
     paddingHorizontal: 20,
   },
+  fixedHeader: { paddingVertical: 12 },
   appHeader: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
     gap: 12,
-    paddingTop: 16,
-    paddingBottom: 20,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.line,
+    paddingTop: 14,
+    paddingBottom: 18,
   },
   serviceBadge: {
     flexDirection: "row",
@@ -218,12 +246,12 @@ const styles = StyleSheet.create({
   successLabel: { color: colors.success },
   warningBadge: { backgroundColor: colors.warningSoft },
   warningLabel: { color: colors.warning },
-  heading: { marginTop: 26, marginBottom: 24, gap: 8 },
-  pageTitle: { fontSize: 30, lineHeight: 42, fontWeight: "800", letterSpacing: -1.1, color: colors.ink },
-  pageDescription: { fontSize: 15, lineHeight: 23, color: colors.muted },
+  heading: { marginTop: 14, marginBottom: 18, gap: 5 },
+  pageTitle: { fontSize: 26, lineHeight: 35, fontWeight: "800", letterSpacing: -0.8, color: colors.ink },
+  pageDescription: { fontSize: 14, lineHeight: 21, color: colors.muted },
   button: {
-    minHeight: 52,
-    borderRadius: 14,
+    minHeight: 48,
+    borderRadius: 22,
     backgroundColor: colors.blue,
     borderWidth: 1,
     borderColor: colors.blue,
@@ -231,11 +259,11 @@ const styles = StyleSheet.create({
     gap: 10,
     alignItems: "center",
     justifyContent: "center",
-    paddingVertical: 14,
-    paddingHorizontal: 20,
+    paddingVertical: 12,
+    paddingHorizontal: 17,
   },
   secondaryButton: { backgroundColor: colors.surface, borderColor: colors.blueLine },
-  buttonLabel: { color: colors.surface, fontSize: 15, lineHeight: 22, fontWeight: "700", textAlign: "center", flexShrink: 1 },
+  buttonLabel: { color: colors.onAccent, fontSize: 15, lineHeight: 22, fontWeight: "700", textAlign: "center", flexShrink: 1 },
   secondaryButtonLabel: { color: colors.blueDark },
   pressed: { opacity: 0.72 },
   disabled: { opacity: 0.5 },
@@ -332,9 +360,9 @@ const styles = StyleSheet.create({
   actionRow: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 16,
+    gap: 12,
     borderRadius: 18,
-    padding: 18,
+    padding: 15,
     backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: colors.line,
@@ -344,4 +372,4 @@ const styles = StyleSheet.create({
   actionTitle: { color: colors.ink, fontSize: 15, fontWeight: "600" },
   actionDescription: { color: colors.muted, fontSize: 13, lineHeight: 20 },
   actionArrow: { color: colors.faint, fontSize: 25 },
-});
+}));

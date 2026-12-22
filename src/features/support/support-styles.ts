@@ -1,8 +1,8 @@
 import { StyleSheet } from "react-native";
 
-import { colors } from "@/ui/theme";
+import { createThemedStyles } from "@/ui/ThemeProvider";
 
-export const supportStyles = StyleSheet.create({
+export const useSupportStyles = createThemedStyles(colors => StyleSheet.create({
   fill: { flex: 1 },
   content: { gap: 16, paddingBottom: 20 },
   card: { padding: 18, borderRadius: 20, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.surface, gap: 12 },
@@ -25,4 +25,4 @@ export const supportStyles = StyleSheet.create({
   warning: { padding: 18, borderRadius: 20, borderWidth: 1, borderColor: colors.warning, backgroundColor: colors.warningSoft, gap: 12 },
   confirmation: { padding: 18, borderRadius: 20, borderWidth: 1, borderColor: colors.blue, backgroundColor: colors.blueSoft, gap: 12 },
   pagination: { gap: 12, alignItems: "stretch" },
-});
+}));

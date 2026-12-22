@@ -8,7 +8,7 @@ import { useAuth } from "@/auth/AuthProvider";
 import { runtime } from "@/config/runtime";
 import { useActivityGate } from "@/realtime/useActivity";
 import { BackButton, Button, PageHeading } from "@/ui/components";
-import { colors } from "@/ui/theme";
+import { createThemedStyles, useAppTheme } from "@/ui/ThemeProvider";
 
 import { createEmailAccessController } from "./email-access-controller";
 import { type EmailAccessFields, type EmailAccessMode } from "./email-access-contracts";
@@ -27,6 +27,8 @@ type FormLocation = keyof EmailAccessFields | "send" | "verify";
 
 /** 로그아웃한 사용자의 이메일 가입 또는 비밀번호 변경을 제공한다. 이전 로그아웃 세대의 요청은 화면을 갱신하지 못한다. */
 export default function EmailAccessScreen({ mode }: { mode: EmailAccessMode }) {
+  const styles = useStyles();
+  const { colors } = useAppTheme();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const keyboardOpen = useSyncExternalStore(subscribeKeyboardVisibility, keyboardVisible, keyboardHiddenOnServer);
@@ -62,6 +64,7 @@ export default function EmailAccessScreen({ mode }: { mode: EmailAccessMode }) {
   }, [scrollToLocation, state.errorAction, state.errorField]);
   useEffect(() => {
     if (!state.error) return;
+
     AccessibilityInfo.announceForAccessibility(state.error);
     revealError();
   }, [revealError, state.error, state.errorRevision]);
@@ -70,6 +73,7 @@ export default function EmailAccessScreen({ mode }: { mode: EmailAccessMode }) {
   useEffect(() => {
     // 메일 앱으로 이동해도 발송된 challenge는 유지한다. 비밀번호와 진행 중 요청은 남기지 않는다.
     if (!active) { controller.suspend(); return; }
+
     controller.tick();
     const timer = setInterval(() => { controller.tick(); setClock(Date.now()); }, 1000);
     return () => clearInterval(timer);
@@ -198,7 +202,7 @@ export default function EmailAccessScreen({ mode }: { mode: EmailAccessMode }) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(colors => StyleSheet.create({
   keyboard: { flex: 1, backgroundColor: colors.background },
   form: { flex: 1, minHeight: 0 },
   scrollContent: { flexGrow: 1, paddingBottom: 20 },
@@ -221,4 +225,4 @@ const styles = StyleSheet.create({
   help: { color: colors.muted, fontSize: 13, lineHeight: 22 },
   error: { color: colors.danger, fontSize: 14, lineHeight: 23 },
   feedback: { color: colors.ink, fontSize: 14, lineHeight: 23 },
-});
+}));

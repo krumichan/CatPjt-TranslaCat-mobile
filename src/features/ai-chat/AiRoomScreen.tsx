@@ -5,7 +5,7 @@ import { ActivityIndicator, Pressable, StyleSheet, Switch, Text, View } from "re
 import { useAuth } from "@/auth/AuthProvider";
 import { wireId } from "@/domain/chat/contracts";
 import { BackButton, Button, PageHeading, Screen, StatusBadge } from "@/ui/components";
-import { colors } from "@/ui/theme";
+import { createThemedStyles, useAppTheme } from "@/ui/ThemeProvider";
 
 import type { AiMember, AiProfileInput } from "./contracts";
 import { AiProfileEditor } from "./AiProfileEditor";
@@ -17,6 +17,7 @@ const freshForm = (): AiProfileInput => ({ nickname: "", bio: "", originalLangua
 function Choice({ label, description, selected, disabled, onPress }: {
   label: string; description: string; selected: boolean; disabled: boolean; onPress: () => void;
 }) {
+  const styles = useStyles();
   return <Pressable accessibilityRole="radio" aria-checked={selected} accessibilityState={{ checked: selected, disabled }} disabled={disabled}
     onPress={onPress} style={[styles.choice, selected && styles.selected, disabled && styles.readonly]}>
     <Text style={styles.itemTitle}>{selected ? "● " : "○ "}{label}</Text>
@@ -28,6 +29,8 @@ function Choice({ label, description, selected, disabled, onPress }: {
 function SettingToggle({ label, description, checked, disabled, onChange }: {
   label: string; description: string; checked: boolean; disabled: boolean; onChange: (value: boolean) => void;
 }) {
+  const styles = useStyles();
+  const { colors } = useAppTheme();
   return <View style={styles.toggleRow}>
     <View style={styles.toggleCopy}><Text style={styles.itemTitle}>{label}</Text><Text style={styles.copy}>{description}</Text></View>
     <Switch accessibilityLabel={label} value={checked} disabled={disabled} onValueChange={onChange}
@@ -51,6 +54,8 @@ export default function AiRoomScreen({ roomId }: { roomId: string }) {
 function AiRoomContent({ roomId, valid, authStatus, ai }: {
   roomId: string; valid: boolean; authStatus: ReturnType<typeof useAuth>["status"]; ai: ReturnType<typeof useAiRoom>;
 }) {
+  const styles = useStyles();
+  const { colors } = useAppTheme();
   const router = useRouter();
   const { state, controller, active, isActive } = ai;
   const [editor, setEditor] = useState<{ member: AiMember | null; revision: number } | null>(null);
@@ -148,6 +153,7 @@ function AiRoomContent({ roomId, valid, authStatus, ai }: {
               </Pressable>
               <Pressable accessibilityRole="button" disabled={disabled} onPress={() => {
                 if (!isActive() || controller.current?.getState().revision !== state.revision) return;
+
                 setEditor(null); setDeleteTarget({ member, revision: state.revision });
               }} style={styles.textAction}>
                 <Text style={styles.danger}>AI 삭제</Text>
@@ -164,6 +170,7 @@ function AiRoomContent({ roomId, valid, authStatus, ai }: {
         <Text style={styles.copy}>앞으로 이 AI와 대화할 수 없어요. 기존 메시지는 남아 있어요.</Text>
         <Button label={state.busy ? "삭제 중…" : "AI 삭제 확인"} disabled={disabled} onPress={() => {
           if (!isActive() || deleteTarget.revision !== controller.current?.getState().revision) return;
+
           void controller.current?.remove(deleteTarget.member.aiMemberId).then(saved => { if (saved) setDeleteTarget(null); });
         }} />
         <Button label="삭제 취소" secondary disabled={state.busy} onPress={() => setDeleteTarget(null)} />
@@ -172,7 +179,7 @@ function AiRoomContent({ roomId, valid, authStatus, ai }: {
   </Screen>;
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(colors => StyleSheet.create({
   body: { gap: 18, paddingVertical: 22 },
   card: { padding: 20, gap: 12, borderRadius: 22, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.surface },
   sectionTitle: { color: colors.ink, fontSize: 19, lineHeight: 28, fontWeight: "700" },
@@ -193,4 +200,4 @@ const styles = StyleSheet.create({
   error: { color: colors.danger, lineHeight: 23 },
   notice: { color: colors.blueDark, lineHeight: 23 },
   warning: { backgroundColor: colors.warningSoft, borderRadius: 18, padding: 18, gap: 14 },
-});
+}));

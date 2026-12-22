@@ -4,17 +4,18 @@ import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 
 
 import { useAuth } from "@/auth/AuthProvider";
 import { AppHeader, BackButton, Button, EmptyCard, InfoCard, PageHeading, Screen } from "@/ui/components";
-import { colors } from "@/ui/theme";
+import { createThemedStyles, useAppTheme } from "@/ui/ThemeProvider";
 
 import { useUserBlocks } from "./useUserBlocks";
 
 /** 인증이 완료되면 현재 계정의 차단 화면을 연다. 계정이 바뀌면 기존 조회와 확인 상태를 재사용하지 않는다. */
 export default function UserBlocksScreen() {
+  const { colors } = useAppTheme();
   const auth = useAuth();
   const router = useRouter();
   return <Screen>
     <AppHeader />
-    <BackButton onPress={() => router.canGoBack() ? router.back() : router.replace("/settings")} />
+    <BackButton onPress={() => router.canGoBack() ? router.back() : router.replace("/chat-settings")} />
     <PageHeading title="사용자 차단 관리" description="TranslaCat ID로 사용자를 확인하고 차단 목록을 관리해요." />
     {auth.status === "restoring" ? <ActivityIndicator color={colors.blue} accessibilityLabel="로그인 확인 중" />
       : auth.status === "signedIn" && auth.sessionKey ? <BlockWorkspace key={auth.sessionKey} />
@@ -24,6 +25,8 @@ export default function UserBlocksScreen() {
 
 // 공개 ID 검색과 차단 목록을 보여 준다. 권한이나 최신 목록이 준비된 뒤에만 변경과 확인을 허용한다.
 function BlockWorkspace() {
+  const styles = useStyles();
+  const { colors } = useAppTheme();
   const blocks = useUserBlocks();
   const { state } = blocks;
   const [publicId, setPublicId] = useState("");
@@ -75,13 +78,14 @@ function BlockWorkspace() {
 }
 
 function DangerButton({ label, onPress, disabled }: { label: string; onPress: () => void; disabled: boolean }) {
+  const styles = useStyles();
   return <Pressable accessibilityRole="button" accessibilityState={{ disabled }} disabled={disabled} onPress={onPress}
     style={({ pressed }) => [styles.dangerButton, disabled && styles.disabled, pressed && styles.pressed]}>
     <Text style={styles.dangerLabel}>{label}</Text>
   </Pressable>;
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(colors => StyleSheet.create({
   content: { gap: 16, paddingBottom: 20 },
   card: { padding: 18, borderRadius: 20, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.surface, gap: 12 },
   title: { color: colors.ink, fontSize: 18, lineHeight: 28, fontWeight: "700", flexShrink: 1 },
@@ -94,5 +98,5 @@ const styles = StyleSheet.create({
   dangerButton: { minHeight: 52, borderRadius: 16, borderWidth: 1, borderColor: colors.danger, backgroundColor: colors.dangerSoft, paddingHorizontal: 16, paddingVertical: 14, alignItems: "stretch", justifyContent: "center" },
   dangerLabel: { color: colors.danger, fontSize: 15, lineHeight: 24, fontWeight: "700", textAlign: "center", alignSelf: "stretch", flexShrink: 0 },
   disabled: { opacity: 0.55 }, pressed: { opacity: 0.8 },
-});
+}));
 

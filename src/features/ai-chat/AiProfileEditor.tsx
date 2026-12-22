@@ -1,7 +1,7 @@
 import { StyleSheet, Text, TextInput, View } from "react-native";
 
 import { Button } from "@/ui/components";
-import { colors } from "@/ui/theme";
+import { createThemedStyles, useAppTheme } from "@/ui/ThemeProvider";
 
 import type { AiProfileInput } from "./contracts";
 
@@ -15,8 +15,18 @@ interface AiProfileEditorProps {
   onCancel: () => void;
 }
 
-// 초안과 권한 revision은 화면이 소유하고, 이 컴포넌트는 입력 필드와 동작만 표시한다.
-export function AiProfileEditor({ editing, form, disabled, busy, onFieldChange, onSave, onCancel }: AiProfileEditorProps) {
+/** 생성·편집 중인 AI 프로필과 필드 변경 콜백을 받아 표시한다. 부모가 전달한 권한·저장 상태에 따라 편집과 버튼 상태를 제어한다. */
+export function AiProfileEditor({
+  editing,
+  form,
+  disabled,
+  busy,
+  onFieldChange,
+  onSave,
+  onCancel
+}: AiProfileEditorProps) {
+  const styles = useStyles();
+  const { colors } = useAppTheme();
   return <View style={styles.card}>
     <Text style={styles.sectionTitle}>{editing ? "AI 수정" : "새 AI 추가"}</Text>
     <Text style={styles.copy}>AI 성격과 행동 지침은 방 소유자와 관리자만 볼 수 있어요.</Text>
@@ -38,7 +48,7 @@ export function AiProfileEditor({ editing, form, disabled, busy, onFieldChange, 
   </View>;
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(colors => StyleSheet.create({
   card: { padding: 20, gap: 12, borderRadius: 22, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.surface },
   sectionTitle: { color: colors.ink, fontSize: 19, lineHeight: 28, fontWeight: "700" },
   copy: { color: colors.muted, fontSize: 14, lineHeight: 23 },
@@ -49,4 +59,4 @@ const styles = StyleSheet.create({
     backgroundColor: colors.background, fontSize: 15, lineHeight: 23, textAlignVertical: "top"
   },
   persona: { minHeight: 180 },
-});
+}));

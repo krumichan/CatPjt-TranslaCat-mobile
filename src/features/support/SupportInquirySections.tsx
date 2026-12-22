@@ -1,10 +1,10 @@
 import { Pressable, Text, TextInput, View } from "react-native";
 
 import { Button, InfoCard, StatusBadge } from "@/ui/components";
-import { colors } from "@/ui/theme";
+import { useAppTheme } from "@/ui/ThemeProvider";
 
 import { SUPPORT_CATEGORIES, SUPPORT_CATEGORY_LABELS, SUPPORT_STATUS_LABELS } from "./service";
-import { supportStyles as styles } from "./support-styles";
+import { useSupportStyles } from "./support-styles";
 import type { SupportWorkspace } from "./useSupportWorkspace";
 
 // 서버 시각에는 시간대가 없다. 임의로 UTC로 변환하지 않고 원문 날짜·시각만 표시한다.
@@ -12,6 +12,8 @@ function displayTime(value: string) { return value.replace("T", " ").slice(0, 16
 
 /** 새 문의 초안을 편집하고 제출 확인을 연다. 요청 중이나 확인 단계에서는 편집 상태를 잠근다. */
 export function SupportInquiryComposer({ workspace }: { workspace: SupportWorkspace }) {
+  const styles = useSupportStyles();
+  const { colors } = useAppTheme();
   const { draft, locked, confirmation, busy, setDraft, setConfirmation, leave } = workspace;
   return <View style={styles.card}>
     <Text accessibilityRole="header" style={styles.title}>새 문의 작성</Text>
@@ -41,6 +43,8 @@ export function SupportInquiryComposer({ workspace }: { workspace: SupportWorksp
 
 /** 현재 문의와 서버 답변을 표시한다. 종료된 문의에서는 추가 답글 작성 화면을 열지 않는다. */
 export function SupportInquiryDetail({ workspace }: { workspace: SupportWorkspace }) {
+  const styles = useSupportStyles();
+  const { colors } = useAppTheme();
   const { detail, reply, locked, confirmation, busy, setReply, setConfirmation, support, leave } = workspace;
   if (!detail) return null;
 
@@ -78,6 +82,7 @@ export function SupportInquiryDetail({ workspace }: { workspace: SupportWorkspac
 
 /** 사용자의 문의 목록과 읽지 않은 답변을 표시한다. 페이지 변경과 상세 열기는 상위 작업 상태에 맡긴다. */
 export function SupportInquiryList({ workspace }: { workspace: SupportWorkspace }) {
+  const styles = useSupportStyles();
   const { state, busy, locked, support, setConfirmation, setWriting } = workspace;
   return <>
     <Button label="새 문의 작성" disabled={locked} onPress={() => { setConfirmation(null); setWriting(true); }} />

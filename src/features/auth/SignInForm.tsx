@@ -6,7 +6,7 @@ import { ApiError } from "@/api/client";
 import { useAuth } from "@/auth/AuthProvider";
 import { runtime } from "@/config/runtime";
 import { BackButton, BrandWordmark, Button, Screen } from "@/ui/components";
-import { colors } from "@/ui/theme";
+import { createThemedStyles, useAppTheme } from "@/ui/ThemeProvider";
 import { LegalLinks } from "./LegalLinks";
 
 // 앱에서 안내할 수 있는 인증·요청 한도·권한 상태를 고정 문구로 바꾼다.
@@ -22,6 +22,8 @@ function loginMessage(error: unknown) {
 
 /** 이메일 또는 외부 브라우저로 로그인한다. 성공하면 비밀번호 입력을 비우고 탭 화면을 연다. */
 export default function SignInForm() {
+  const styles = useStyles();
+  const { colors } = useAppTheme();
   const router = useRouter();
   const auth = useAuth();
   const [email, setEmail] = useState("");
@@ -36,6 +38,7 @@ export default function SignInForm() {
   const submit = async () => {
     // 비밀번호는 입력 그대로 전달하고 별도 저장하거나 로그에 남기지 않는다.
     if (busy || !email.trim() || !password) return;
+
     setBusy(true);
     setError(null);
     try {
@@ -53,6 +56,7 @@ export default function SignInForm() {
   const google = async () => {
     // 기존 브라우저 인증과 앱 복귀 흐름을 유지하고 중복 요청만 막는다.
     if (busy) return;
+
     setBusy(true);
     setError(null);
     try {
@@ -160,7 +164,7 @@ export default function SignInForm() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(colors => StyleSheet.create({
   keyboard: { flex: 1 },
   content: { paddingTop: 20, paddingBottom: 24 },
   brand: { alignItems: "center", gap: 12, marginBottom: 30 },
@@ -186,4 +190,4 @@ const styles = StyleSheet.create({
   error: { color: colors.danger, backgroundColor: colors.dangerSoft, padding: 14, borderRadius: 12, marginTop: 16, fontSize: 14, lineHeight: 22 },
   note: { color: colors.muted, fontSize: 12, lineHeight: 21, marginTop: 20 },
   footer: { color: colors.muted, fontSize: 12, lineHeight: 20, textAlign: "center", marginTop: 28 },
-});
+}));

@@ -61,6 +61,21 @@ test('production accepts explicit configuration and exposes only public allowlis
   assert.doesNotMatch(JSON.stringify(config), /secret-marker|token-marker|unexpected-marker/);
 });
 
+test('검수 작문과 예약 전송은 검증된 HTTPS 빌드에서 각각 명시적으로 켠다', () => {
+  const env = { EXPO_PUBLIC_API_URL: 'https://fixture.example/api/v1' };
+  const disabled = buildAppConfig(env).extra;
+  assert.equal(disabled.curatedWriting, undefined);
+  assert.equal(disabled.webAiScheduledDelivery, undefined);
+
+  // 두 기능은 독립적으로 켜며 HTTPS가 아닌 설정에는 넣지 않는다.
+  assert.equal(buildAppConfig({ ...env, TRANSLACAT_CURATED_WRITING: 'true' }).extra.curatedWriting, true);
+  assert.equal(buildAppConfig({ ...env, TRANSLACAT_WEB_AI_SCHEDULED_DELIVERY: 'true' }).extra.webAiScheduledDelivery, true);
+  const local = buildAppConfig({ EXPO_PUBLIC_API_URL: 'http://localhost:8080/api/v1',
+    TRANSLACAT_CURATED_WRITING: 'true', TRANSLACAT_WEB_AI_SCHEDULED_DELIVERY: 'true' }).extra;
+  assert.equal(local.curatedWriting, undefined);
+  assert.equal(local.webAiScheduledDelivery, undefined);
+});
+
 test('insecure or placeholder production URLs and embedded credentials are rejected', () => {
   for (const url of ['http://api.translacat.app', 'https://localhost/api/v1', 'https://10.0.2.2/api/v1', 'https://192.0.2.1/api/v1', 'https://api.example.com', 'https://api.example.com.', 'https://api.invalid', 'https://user:password@api.translacat.app', 'https://api.translacat.app?token=private', 'https://api.translacat.app#private']) {
     assert.throws(() => buildAppConfig({ ...productionEnvironment, EXPO_PUBLIC_API_URL: url }), /EXPO_PUBLIC_API_URL/);

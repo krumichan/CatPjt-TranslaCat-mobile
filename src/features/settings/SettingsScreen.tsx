@@ -1,18 +1,70 @@
 import { useRouter } from "expo-router";
 import * as Clipboard from "expo-clipboard";
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { Share, StyleSheet, Text, View } from "react-native";
+import { Pressable, Share, StyleSheet, Text, View } from "react-native";
 
-import { ActionRow, AppHeader, BrandMark, BrandWordmark, Button, InfoCard, PageHeading, Screen, StatusBadge } from "@/ui/components";
-import { colors } from "@/ui/theme";
+import { ActionRow, AppHeader, BrandMark, BrandWordmark, Button, Screen, StatusBadge } from "@/ui/components";
+import { createThemedStyles, useAppTheme } from "@/ui/ThemeProvider";
 import { useAuth } from "@/auth/AuthProvider";
 import { accountIdentity, createIdentityActions } from "@/domain/identity";
-import { useNotifications } from "@/notifications/NotificationProvider";
 import { useActivityGate } from "@/realtime/useActivity";
-import { NotificationPreferenceControl } from "@/features/notification-preferences/NotificationPreferenceControl";
+import { useAppLanguage } from "@/ui/AppLanguageProvider";
+import { HomeSettings } from "@/features/services/home/HomeSettings";
+import { ServiceHeading } from "@/ui/ServiceArt";
 import { LegalLinks } from "@/features/auth/LegalLinks";
 
+const appearanceOptions = [
+  { value: "system", label: "기기 설정", ja: "端末の設定" },
+  { value: "light", label: "라이트", ja: "ライト" },
+  { value: "dark", label: "다크", ja: "ダーク" },
+] as const;
+
+// 기기 설정을 따르거나 라이트·다크 테마를 직접 선택하게 한다. 실제 상태 변경은 테마 Provider가 맡는다.
+function AppearanceSettings() {
+  const styles = useStyles();
+  const { preference, setPreference } = useAppTheme();
+  const { t } = useAppLanguage();
+  const title = t("화면 모드", "表示モード");
+
+  return <View style={styles.settingsCard}>
+    <Text accessibilityRole="header" style={styles.cardTitle}>{title}</Text>
+    <View accessibilityRole="radiogroup" accessibilityLabel={title} style={styles.appearanceOptions}>
+      {appearanceOptions.map(({ value, label, ja }) => {
+        const selected = preference === value;
+        return <Pressable key={value} accessibilityRole="radio" aria-checked={selected}
+          onPress={() => setPreference(value)} style={[styles.appearanceOption, selected && styles.appearanceSelected]}>
+          <Text style={styles.appearanceLabel}>{t(label, ja)}</Text>
+        </Pressable>;
+      })}
+    </View>
+  </View>;
+}
+
+// 한국어·일본어·병기 중 하나를 선택한다. 현재 앱 전체 표시 언어를 Provider에 전달한다.
+function LanguageSettings() {
+  const styles = useStyles();
+  const { language, setLanguage, t } = useAppLanguage();
+  const label = t("시스템 언어", "システム言語");
+  const options = [
+    { value: "ko", label: "한국어" },
+    { value: "jp", label: "日本語" },
+    { value: "jpko", label: "日本語 + 한국어" },
+  ] as const;
+  return <View style={styles.settingsCard}>
+    <Text accessibilityRole="header" style={styles.cardTitle}>{label}</Text>
+    <View accessibilityRole="radiogroup" accessibilityLabel={label} style={styles.appearanceOptions}>
+      {options.map(option => <Pressable key={option.value} accessibilityRole="radio" aria-checked={language === option.value}
+        onPress={() => setLanguage(option.value)}
+        style={[styles.appearanceOption, language === option.value && styles.appearanceSelected]}>
+        <Text style={styles.appearanceLabel}>{option.label}</Text>
+      </Pressable>)}
+    </View>
+  </View>;
+}
+
+// 현재 계정의 공개 ID를 표시하고 복사·OS 공유를 연결한다. 비활성 화면과 진행 중 작업에서는 새 공유를 열지 않는다.
 function AccountIdentity({ disabled }: { disabled: boolean }) {
+  const styles = useStyles();
   const auth = useAuth();
   const { active, isActive } = useActivityGate();
   const { sessionKey, isCurrentSession } = auth;
@@ -27,6 +79,7 @@ function AccountIdentity({ disabled }: { disabled: boolean }) {
       return result.action === Share.sharedAction ? "shared" : "dismissed";
     },
   }));
+  // OS 동작 관리자를 화면에 연결하고, 같은 관리자를 사용하더라도 계정과 활동 상태는 최신 값으로 갱신한다.
   const actionState = useSyncExternalStore(actions.subscribe, actions.getSnapshot, actions.getSnapshot);
   useEffect(() => { actions.attach(); return actions.detach; }, [actions]);
   useEffect(() => { actions.updateIdentity(identity.publicId, sessionKey); }, [actions, identity.publicId, sessionKey]);
@@ -50,11 +103,12 @@ function AccountIdentity({ disabled }: { disabled: boolean }) {
   );
 }
 
-/** 계정 정보와 앱 설정을 현재 사용자 세션 안에서 표시하고 변경한다. */
+/** 계정 상태와 앱 표시 옵션을 제공한다. 로그아웃이 진행되는 동안 계정 관련 중복 동작을 비활성화한다. */
 export default function SettingsScreen() {
+  const { t } = useAppLanguage();
+  const styles = useStyles();
   const router = useRouter();
   const auth = useAuth();
-  const notifications = useNotifications();
   const [busy, setBusy] = useState(false);
   const signOut = async () => {
     // 기존 기기 등록 해제·세션 정리 흐름을 기다리는 동안 중복 동작을 막는다.
@@ -66,20 +120,11 @@ export default function SettingsScreen() {
     }
   };
 
-  // 등록 상태만 표시하며 실제 알림 수신 여부로 확대해 표현하지 않는다.
-  const notificationDescription = notifications.status === "connected"
-    ? "이 기기의 알림 등록이 연결됐어요. 아래 전체 푸시 알림과 방별 무음, 휴대폰의 알림·절전 설정에 따라 실제 수신이 달라요."
-    : notifications.status === "syncing" ? "휴대폰의 알림 연결을 확인하고 있어요."
-      : notifications.status === "permission-blocked" ? "휴대폰 설정에서 TranslaCat 알림을 허용한 뒤 다시 연결해 주세요."
-        : notifications.status === "permission-required" ? "알림을 허용하면 참여한 대화방의 새 메시지를 받을 수 있어요."
-          : notifications.status === "retry" ? "알림을 연결하지 못했어요. 인터넷 연결을 확인한 뒤 다시 시도해 주세요."
-            : notifications.status === "unavailable" ? "설치한 Android 또는 iPhone 앱에서 알림을 연결할 수 있어요."
-              : "로그인하면 이 계정의 알림을 연결할 수 있어요.";
-
   return (
     <Screen>
-      <AppHeader />
-      <PageHeading title="설정" description="나의 계정과 대화를 관리해요." />
+      <AppHeader label={t("설정", "設定")} />
+      <ServiceHeading scene="settings" title={t("개인 설정", "個人設定")}
+        description={t("홈 화면, 언어와 테마", "ホーム・言語・テーマ")} />
       <View style={styles.accountCard}>
         <View style={styles.accountIdentity}>
           <BrandMark />
@@ -88,7 +133,7 @@ export default function SettingsScreen() {
             <Text style={styles.welcome}>{auth.user ? auth.user.name + "님" : "반가워요!"}</Text>
           </View>
         </View>
-        {!auth.user && <Text style={styles.description}>{auth.status === "restoring" ? "로그인 상태를 확인하고 있어요." : "로그인하고 친구와 대화를 이어가세요."}</Text>}
+        {!auth.user && <Text style={styles.description}>{auth.status === "restoring" ? "로그인 상태를 확인하고 있어요." : "로그인하고 TranslaCat을 이용해 보세요."}</Text>}
         <AccountIdentity disabled={busy} />
         <View style={styles.accountActions}>
           {auth.status === "signedIn" ? (
@@ -109,41 +154,15 @@ export default function SettingsScreen() {
           )}
         </View>
       </View>
-      {auth.status === "signedIn" && <View style={styles.notificationCard}>
-        <ActionRow title="사용자 차단 관리" description="TranslaCat ID로 차단하고 차단한 사용자 확인·해제" onPress={() => router.push("/blocks")} />
-      </View>}
-      <View style={styles.notificationCard}>
-        <ActionRow title="문의함" description="문의 작성·내 문의 목록·운영 답변 확인" onPress={() => router.push("/support")} />
+      {auth.status === "signedIn" && <HomeSettings />}
+      <LanguageSettings />
+      <AppearanceSettings />
+      <View style={styles.settingsCard}>
+        <ActionRow title={t("문의함", "お問い合わせ")} description={t("문의 작성·내 문의 목록·운영 답변 확인", "お問い合わせの作成・履歴・回答を確認できます。")} onPress={() => router.push("/support")} />
       </View>
-      <View style={styles.notificationCard}>
-        <ActionRow title="계정 탈퇴·데이터 삭제" description="삭제 범위 확인·본인 재인증·처리 상태 조회" onPress={() => router.push("/account-deletion")} />
+      <View style={styles.settingsCard}>
+        <ActionRow title={t("계정 탈퇴·데이터 삭제", "退会・データの削除")} description={t("삭제 범위 확인·본인 재인증·처리 상태 조회", "削除範囲の確認・本人確認・処理状況を確認できます。")} onPress={() => router.push("/account-deletion")} />
       </View>
-      <View style={styles.notificationCard}>
-        <View style={styles.sectionHeading}>
-          <Text accessibilityRole="header" style={styles.cardTitle}>알림</Text>
-          <StatusBadge
-            label={notifications.status === "connected" ? "기기 연결됨"
-              : notifications.status === "syncing" ? "확인 중"
-                : notifications.status === "permission-blocked" || notifications.status === "retry" ? "확인 필요" : "연결 전"}
-            tone={notifications.status === "connected" ? "success"
-              : notifications.status === "permission-blocked" || notifications.status === "retry" ? "warning" : "neutral"}
-          />
-        </View>
-        {auth.status === "signedIn" && <View style={styles.preferenceSection}><NotificationPreferenceControl disabled={busy} /></View>}
-        <Text style={styles.description}>{notificationDescription}</Text>
-        {auth.status === "signedIn" && notifications.status !== "unavailable" && (
-          <View style={styles.notificationActions}>
-            {notifications.status === "permission-required" && <Button label="새 메시지 알림 켜기" onPress={() => void notifications.enable()} />}
-            {notifications.status === "permission-blocked" && <Button label="휴대폰 알림 설정 열기" onPress={() => void notifications.openSettings()} />}
-            <Button label="알림 연결 다시 확인" secondary disabled={notifications.status === "syncing"} onPress={() => void notifications.retry()} />
-          </View>
-        )}
-      </View>
-      {notifications.tapState === "login-required" && <InfoCard title="알림 열기">로그인 후 알림의 대화방 참여 상태를 확인해요.</InfoCard>}
-      {notifications.tapState === "waiting" && <InfoCard title="알림 열기">알림 계정 연결을 확인하고 있어요. 연결되지 않으면 알림 연결을 다시 확인해 주세요.</InfoCard>}
-      {notifications.tapState === "wrong-account" && <InfoCard title="알림 열기">현재 계정에 해당하는 알림이 아니에요. 대화방을 열지 않았어요.</InfoCard>}
-      {notifications.tapState === "retry" && <InfoCard title="알림 열기">연결이 원활하지 않아 대화방을 열지 못했어요. 인터넷 연결을 확인한 뒤 위의 알림 연결 다시 확인을 눌러 주세요.</InfoCard>}
-      {notifications.tapState === "unavailable" && <InfoCard title="알림 열기">대화방에 접근할 수 없거나 연결을 확인하지 못했어요. 내 채팅에서 참여 상태를 확인해 주세요.</InfoCard>}
       {__DEV__ && (
         <View style={styles.devSection}>
           <Text style={styles.sectionTitle}>개발 도구</Text>
@@ -153,13 +172,13 @@ export default function SettingsScreen() {
       <LegalLinks />
       <View style={styles.footer}>
         <BrandWordmark width={130} />
-        <Text style={styles.footerTagline}>언어를 넘어, 대화를 잇다</Text>
+        <Text style={styles.footerTagline}>{t("언어를 넘어, 대화를 잇다", "言葉を越えて、会話をつなぐ")}</Text>
       </View>
     </Screen>
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles(colors => StyleSheet.create({
   accountCard: { padding: 20, borderRadius: 24, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.line },
   accountIdentity: { flexDirection: "row", alignItems: "center", gap: 16 },
   accountCopy: { flex: 1, gap: 7 },
@@ -173,13 +192,17 @@ const styles = StyleSheet.create({
   description: { fontSize: 14, lineHeight: 23, color: colors.muted, marginTop: 12 },
   accountActions: { gap: 12, marginTop: 20 },
   error: { fontSize: 13, lineHeight: 22, color: colors.danger },
-  notificationCard: { marginTop: 18, padding: 20, borderRadius: 24, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.line },
-  sectionHeading: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 10, justifyContent: "space-between" },
+  settingsCard: { marginTop: 14, padding: 17, borderRadius: 22, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.line },
   cardTitle: { color: colors.ink, fontSize: 17, lineHeight: 25, fontWeight: "700" },
-  notificationActions: { gap: 12, marginTop: 20 },
-  preferenceSection: { marginTop: 16 },
+  appearanceOptions: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 12 },
+  appearanceOption: {
+    minHeight: 44, justifyContent: "center", paddingHorizontal: 12, borderRadius: 12,
+    borderWidth: 1, borderColor: colors.line
+  },
+  appearanceSelected: { borderColor: colors.blue, backgroundColor: colors.blueSoft },
+  appearanceLabel: { color: colors.ink, fontWeight: "600" },
   devSection: { marginTop: 28, gap: 12 },
   sectionTitle: { fontSize: 13, fontWeight: "700", color: colors.muted, paddingLeft: 3 },
   footer: { alignItems: "center", paddingTop: 36, gap: 10 },
   footerTagline: { fontSize: 12, lineHeight: 20, color: colors.muted },
-});
+}));

@@ -3,8 +3,8 @@
 # Dependencies and generated Expo/native projects
 node_modules/
 .expo/
-android/
-ios/
+/android/
+/ios/
 expo-env.d.ts
 
 # Bundles, packages, caches and test results

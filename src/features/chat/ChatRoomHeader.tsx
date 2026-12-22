@@ -2,7 +2,7 @@ import { useState } from "react";
 import { ActivityIndicator, Keyboard, Modal, Pressable, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
-import { colors } from "@/ui/theme";
+import { createThemedStyles, useAppTheme } from "@/ui/ThemeProvider";
 
 interface HeaderProps {
   title: string;
@@ -18,6 +18,8 @@ interface HeaderProps {
 
 /** 현재 방의 제목·새로고침과 사용 가능한 방 기능을 표시한다. 메뉴의 방 동작은 제공된 콜백으로 위임한다. */
 export function ChatRoomHeader({ title, refreshing, onBack, onRefresh, onLatest, onAiSettings, onParticipants, onRoomManagement, onOpenProfile }: HeaderProps) {
+  const styles = useStyles();
+  const { colors } = useAppTheme();
   const [menuOpen, setMenuOpen] = useState(false);
   const close = () => setMenuOpen(false);
   // 이동이나 화면 전환이 일어나기 전에 메뉴를 닫아 이전 방의 메뉴가 남지 않게 한다.
@@ -74,9 +76,11 @@ export function ChatRoomHeader({ title, refreshing, onBack, onRefresh, onLatest,
   );
 }
 
-const styles = StyleSheet.create({
-  header: { flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 8, paddingVertical: 6,
-    backgroundColor: colors.surface, borderBottomWidth: 1, borderBottomColor: colors.line, flexShrink: 0 },
+const useStyles = createThemedStyles(colors => StyleSheet.create({
+  header: {
+    flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 8, paddingVertical: 6,
+    backgroundColor: colors.surface, borderBottomWidth: 1, borderBottomColor: colors.line, flexShrink: 0
+  },
   title: { flex: 1, minWidth: 0, color: colors.ink, fontSize: 18, lineHeight: 26, fontWeight: "700" },
   iconButton: { width: 44, height: 44, flexShrink: 0, alignItems: "center", justifyContent: "center", borderRadius: 14 },
   back: { fontSize: 34, lineHeight: 38, color: colors.ink },
@@ -89,4 +93,4 @@ const styles = StyleSheet.create({
   close: { fontSize: 26, color: colors.muted },
   menuItem: { minHeight: 52, paddingHorizontal: 14, paddingVertical: 12, justifyContent: "center", borderRadius: 12 },
   menuLabel: { color: colors.blueDark, fontSize: 15, lineHeight: 24, fontWeight: "600" },
-});
+}));

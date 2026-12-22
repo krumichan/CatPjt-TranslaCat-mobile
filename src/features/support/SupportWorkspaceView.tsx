@@ -1,14 +1,16 @@
 import { ActivityIndicator, Text, View } from "react-native";
 
 import { Button } from "@/ui/components";
-import { colors } from "@/ui/theme";
+import { useAppTheme } from "@/ui/ThemeProvider";
 
 import { SupportInquiryComposer, SupportInquiryDetail, SupportInquiryList } from "./SupportInquirySections";
-import { supportStyles as styles } from "./support-styles";
+import { useSupportStyles } from "./support-styles";
 import type { SupportWorkspace } from "./useSupportWorkspace";
 
 /** 작성·상세·목록에 공통 확인 UI를 제공한다. 접수 결과를 알 수 없는 상태에서는 서버 상태 재확인을 안내한다. */
 export function SupportWorkspaceView({ workspace }: { workspace: SupportWorkspace }) {
+  const styles = useSupportStyles();
+  const { colors } = useAppTheme();
   const { state, busy, locked, writing, detail, confirmation, setWriting, setConfirmation, support, submit } = workspace;
 
   // 통신 결과 안내와 확인 버튼은 문의 작성·상세·목록 어느 화면에서도 같은 위치에 둔다.

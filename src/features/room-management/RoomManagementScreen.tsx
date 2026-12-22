@@ -6,18 +6,21 @@ import { ActivityIndicator, KeyboardAvoidingView, Platform, Share, Text, TextInp
 import { useAuth } from "@/auth/AuthProvider";
 import { runtime } from "@/config/runtime";
 import { BackButton, Button, PageHeading, Screen } from "@/ui/components";
-import { colors } from "@/ui/theme";
+import { useAppTheme } from "@/ui/ThemeProvider";
 import { NotificationPreferenceControl } from "@/features/notification-preferences/NotificationPreferenceControl";
 
 import { capabilities } from "./controller";
 import { GroupInvitationSection } from "./GroupInvitationSection";
 import {
   ConfirmationDialog, ManagementAction, ManagementCard, ManagementMessage, ParticipantIdentity,
-  managementStyles as styles, type ManagementConfirmation,
+  useManagementStyles, type ManagementConfirmation,
 } from "./RoomManagementComponents";
 import { useRoomManagement } from "./useRoomManagement";
 
+/** 지정 방의 설정·알림·초대·차단과 나가기 동작을 제공한다. 활성 세션의 권한과 확인 범위 안에서 실행한다. */
 export default function RoomManagementScreen({ roomId }: { roomId: string }) {
+  const styles = useManagementStyles();
+  const { colors } = useAppTheme();
   const auth = useAuth();
   const router = useRouter();
   const { state, controller, active, isActive, epoch } = useRoomManagement(roomId || null);
@@ -31,12 +34,21 @@ export default function RoomManagementScreen({ roomId }: { roomId: string }) {
   const [sharing, setSharing] = useState(false);
   const sharePending = useRef(false);
   const exitIssued = useRef(false);
+
+  // 관리 동의는 권한 리비전까지, 초대 입력은 계정·방·화면 활성화까지 범위를 한정한다.
   const confirmationScope = `${auth.sessionKey ?? "signed-out"}:${roomId}:${epoch}:${state.revision}`;
   const [renderedScope, setRenderedScope] = useState(confirmationScope);
   const inputScope = `${auth.sessionKey ?? "signed-out"}:${roomId}:${epoch}`;
   const [renderedInputScope, setRenderedInputScope] = useState(inputScope);
   const allowed = capabilities(state.room);
-  const disabled = !active || !state.ready || state.loading || state.loadingBans || state.busy || state.uncertain;
+  const disabled = !active
+    || !state.ready
+    || state.loading
+    || state.loadingBans
+    || state.busy
+    || state.uncertain;
+
+  // 후보에서 기존 참여자를 제외한 뒤 사용자 선택을 다시 대조한다. 그사이 참여한 대상은 초대 목록에서 빠진다.
   const inviteFriends = state.friends.filter(friend => !state.members.some(member => member.id === friend.userId));
   const selectedFriends = inviteFriends.filter(friend => selected.includes(friend.userId));
   const enteredIds = [...new Set(publicIds.split(/[\s,]+/).filter(Boolean))];
@@ -69,21 +81,30 @@ export default function RoomManagementScreen({ roomId }: { roomId: string }) {
   }
 
   const back = () => router.canGoBack() ? router.back() : router.replace({ pathname: "/chat/[roomId]", params: { roomId } });
+
+  // 활성 컨트롤러의 현재 리비전을 동의에 묶어, 확인 사이에 방 상태나 권한이 바뀌면 취소한다.
   const ask = (value: Omit<ManagementConfirmation, "onConfirm">, work: () => void) => {
     const owner = controller.current;
     if (!owner || disabled || !isActive()) return;
+
     const revision = owner.getState().revision;
     setReason("");
     setConfirmation({
       ...value, onConfirm: () => {
         setConfirmation(null);
-        if (!isActive() || controller.current !== owner || owner.getState().revision !== revision
-          || !owner.getState().ready) return;
+        if (
+          !isActive()
+          || controller.current !== owner
+          || owner.getState().revision !== revision
+          || !owner.getState().ready
+        ) return;
+
         work();
       }
     });
   };
 
+  // 선택한 친구와 입력 ID를 그룹 초대로 보낸다. 활성 화면에서 성공이 확인될 때만 초대 폼을 비운다.
   const invite = async () => {
     if (disabled || !allowed.invite || !isActive()) return;
     // 현재 친구 목록과 방 참여자를 다시 대조한 선택만 보내고, 불확실한 응답은 자동 재전송하지 않는다.
@@ -91,8 +112,11 @@ export default function RoomManagementScreen({ roomId }: { roomId: string }) {
     if (succeeded && isActive()) { setSelected([]); setPublicIds(""); }
   };
 
+  // 현재 방 링크를 OS 공유 창에 넘긴다. 공유 창이 떠 있는 동안 새 공유를 받지 않고, 실패하면 복사 경로를 안내한다.
   const share = async () => {
     if (disabled || sharePending.current || !allowed.share || !isActive()) return;
+
+    // OS 창이 응답하기 전에 중복 입력을 막을 잠금을 먼저 잡는다.
     sharePending.current = true;
     setSharing(true);
     setShareError(null);
@@ -106,8 +130,10 @@ export default function RoomManagementScreen({ roomId }: { roomId: string }) {
     }
   };
 
+  // 공개 ID 한 개를 현재 오픈채팅으로 초대한다. 같은 활성 컨트롤러의 성공 응답만 입력을 지운다.
   const sendOpenInvitation = async () => {
     if (disabled || !allowed.share || !openPublicId.trim() || !isActive()) return;
+
     const owner = controller.current;
     // 새 버튼 동작은 새 키를 만들고, 기존 불확실 시도의 키 보존은 controller가 담당한다.
     const succeeded = await owner?.sendOpenInvitation(openPublicId, Crypto.randomUUID());
