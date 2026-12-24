@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
 
+import { useAppLanguage } from "@/ui/AppLanguageProvider";
 import { useAuth } from "@/auth/AuthProvider";
 import type { ChatRoom } from "@/domain/chat/types";
 import { useFocusedActive } from "@/realtime/useActivity";
@@ -33,6 +34,7 @@ export function roomTitle(room: ChatRoom): string {
 /** 현재 계정의 대화 목록과 읽지 않은 초대 수를 조회한다. 목록은 최신 활동순으로 표시하고 활성 화면에서만 갱신한다. */
 export default function RoomListScreen() {
   const styles = useStyles();
+  const { t } = useAppLanguage();
   const { colors } = useAppTheme();
   const auth = useAuth();
   const router = useRouter();
@@ -56,14 +58,14 @@ export default function RoomListScreen() {
   const rooms = query.data ?? [];
   return (
     <Screen topInset={false}>
-      {auth.status === "signedOut" && <ServiceHeading title="대화" scene="chat" description="언어를 넘어 대화를 이어가요." />}
+      {auth.status !== "restoring" && <ServiceHeading title={t("대화", "チャット")} scene="chat" description={t("언어를 넘어 대화를 이어가요.", "言葉の壁を越えて話そう。")} />}
       {auth.status === "restoring" ? <ActivityIndicator accessibilityLabel="로그인 확인 중" color={colors.blue} />
         : auth.status === "signedOut" ? (
           <EmptyCard kind="chat" title="반가운 대화의 시작" description="기존 TranslaCat 계정으로 로그인하고 대화를 이어가세요." onSignIn={() => router.push("/sign-in")} />
         ) : (
           <View style={styles.list}>
             <View style={styles.actions}>
-              <Text accessibilityRole="header" style={styles.heading}>대화</Text>
+              <Text accessibilityRole="header" style={styles.heading}>{t("대화 목록", "チャット一覧")}</Text>
               <Pressable accessibilityRole="button" accessibilityLabel="대화 목록 새로고침" disabled={query.isFetching}
                 onPress={() => { void query.refetch(); }} style={styles.refresh}>
                 {query.isFetching ? <ActivityIndicator color={colors.blue} /> : <Text style={styles.refreshLabel}>↻</Text>}

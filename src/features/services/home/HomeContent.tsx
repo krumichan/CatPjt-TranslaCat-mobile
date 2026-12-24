@@ -3,7 +3,8 @@ import { useState } from "react";
 import { Image, Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 
 import { useAppLanguage } from "@/ui/AppLanguageProvider";
-import { serviceArt } from "@/ui/ServiceArt";
+import { Mascot } from "@/ui/Mascot";
+import { hasCat } from "@/ui/mascotAssets";
 import { createThemedStyles, useAppTheme } from "@/ui/ThemeProvider";
 import { useHome } from "./HomeProvider";
 import { servicePaths, swapShortcuts, visibleServices, type ServiceId } from "./model";
@@ -45,8 +46,7 @@ function ResumeCard({ recent }: { recent?: ServiceId }) {
   const names = useNames();
   const practice = useHomePractice(true);
   const service = practice?.domain === "LISTENING" ? "listening" : practice ? "learning" : recent ?? "photo";
-  const wide = ["listening", "novels", "ledger"].includes(service);
-  const night = service === "novels";
+  const { mode } = useAppTheme();
   const label = practice
     ? practice.domain === "LISTENING" ? t("듣기 연습", "聞き取り練習")
       : practice.domain === "READING" ? t("읽기 연습", "読解練習") : t("어휘 연습", "語彙練習")
@@ -64,21 +64,20 @@ function ResumeCard({ recent }: { recent?: ServiceId }) {
     } });
   }
 
-  return <Pressable accessibilityRole="button" onPress={open}
-    style={({ pressed }) => [styles.hero, night && styles.night, pressed && styles.pressed]}>
-    <Image accessible={false} source={service === "photo" ? serviceArt.listening : serviceArt[service]}
-      style={[styles.scene, (wide || service === "photo") && styles.wide]} resizeMode="contain" />
-    <View style={styles.copy}>
-      <Text style={[styles.caption, night && styles.bright]}>{practice ? t("오늘의 학습", "今日の学習")
+  return <View style={[styles.hero, mode === "dark" && styles.darkPaper]}>
+    <Pressable accessibilityRole="button" onPress={open}
+      style={({ pressed }) => [styles.copy, pressed && styles.pressed]}>
+      <Text style={styles.caption}>{practice ? t("오늘의 학습", "今日の学習")
         : recent ? t("최근 사용", "最近使ったサービス") : t("처음 시작하기", "はじめよう")}</Text>
-      <Text style={[styles.title, night && styles.bright]}>{label}</Text>
+      <Text style={styles.title}>{label}</Text>
       {practice && <Text style={styles.progress}>{practice.questionCount
         ? t((practice.questionCount - practice.answeredCount) + "문제 남음", "残り" + (practice.questionCount - practice.answeredCount) + "問")
         : t("진행 중", "進行中")}</Text>}
       <View style={styles.cta}><Text style={styles.ctaLabel}>{practice ? t("이어서 풀기", "続きから")
         : recent ? t("다시 열기", "もう一度開く") : t("시작하기", "はじめる")} ›</Text></View>
-    </View>
-  </Pressable>;
+    </Pressable>
+    <View style={styles.scene}><Mascot scene="welcome" interactive /></View>
+  </View>;
 }
 
 // 번역 중심 홈에서는 촬영과 음성 권한을 미리 요청하지 않고 해당 화면을 열기만 한다.
@@ -91,14 +90,14 @@ function TranslationCards() {
       <Pressable key={id} accessibilityRole="button" onPress={() => router.navigate(servicePaths[id])}
         style={({ pressed }) => [styles.translation, pressed && styles.pressed]}>
         <Text style={styles.translationLabel}>{names[id]} ›</Text>
-        <Image accessible={false} style={styles.translationArt} source={serviceArt[id]} resizeMode="contain" />
+        <View style={styles.translationArt}><Mascot scene={id} /></View>
       </Pressable>)}
   </View>;
 }
 
 /** 이번 세션에서 접근 가능한 서비스만 보여 준다. 편집 중 두 메뉴를 차례로 선택하면 순서를 바꾼다. */
 export function HomeContent({ novels, listening }: { novels: boolean; listening: boolean }) {
-  const { layout, order, save, recent, failed } = useHome();
+  const { layout, order, mascot, save, recent, failed } = useHome();
   const { t } = useAppLanguage();
   const { width, fontScale } = useWindowDimensions();
   const { mode } = useAppTheme();
@@ -115,7 +114,7 @@ export function HomeContent({ novels, listening }: { novels: boolean; listening:
   function activate(id: ServiceId) {
     if (!editing) return router.navigate(servicePaths[id]);
     if (!first || !entries.includes(first)) return setFirst(id);
-    if (first !== id) save({ layout, order: swapShortcuts(order, first, id) });
+    if (first !== id) save({ layout, mascot, order: swapShortcuts(order, first, id) });
     setFirst(null);
   }
 
@@ -140,9 +139,9 @@ export function HomeContent({ novels, listening }: { novels: boolean; listening:
       {entries.map(id => <Pressable key={id} accessibilityRole="button" accessibilityState={{ selected: first === id }}
         style={({ pressed }) => [styles.tile, { width: `${100 / columns}%` as const }, pressed && styles.pressed]}
         onPress={() => activate(id)}>
-        <View style={[styles.icon, (mode === "light" || id === "chat" || id === "support" || id === "listening")
+        <View style={[styles.icon, (mode === "light" || id === "support" || id === "listening")
             && { backgroundColor: iconBackground[id] }, first === id && styles.selected]}>
-          <Image accessible={false} source={icons[id]} style={styles.iconImage} />
+          {hasCat(id) ? <Mascot scene={id} /> : <Image accessible={false} source={icons[id]} style={styles.iconImage} />}
         </View>
         <Text style={styles.label}>{names[id]}</Text>
       </Pressable>)}
@@ -152,7 +151,7 @@ export function HomeContent({ novels, listening }: { novels: boolean; listening:
       <View style={styles.list}>
         {history.slice(0, 3).map(id => <Pressable key={id} accessibilityRole="button"
           onPress={() => router.navigate(servicePaths[id])} style={styles.item}>
-          <Image accessible={false} source={icons[id]} style={styles.small} />
+          {hasCat(id) ? <View style={styles.small}><Mascot scene={id} /></View> : <Image accessible={false} source={icons[id]} style={styles.small} />}
           <Text style={styles.itemLabel}>{names[id]}</Text>
           <Text style={styles.arrow} accessible={false}>›</Text>
         </Pressable>)}
@@ -162,11 +161,9 @@ export function HomeContent({ novels, listening }: { novels: boolean; listening:
 }
 
 const useStyles = createThemedStyles(colors => StyleSheet.create({
-  bright: { color: "#FFFFFF" },
-  night: { backgroundColor: "#1C2252" },
-  hero: { minHeight: 178, borderRadius: 25, backgroundColor: colors.blueSoft, overflow: "hidden", justifyContent: "center" },
-  scene: { width: "45%", maxWidth: 215, aspectRatio: 180 / 148, position: "absolute", bottom: 0, right: 0 },
-  wide: { width: "70%", maxWidth: 309, aspectRatio: 360 / 204 },
+  darkPaper: { backgroundColor: "#17445A" },
+  hero: { minHeight: 178, borderRadius: 25, backgroundColor: "#E2F4F5", overflow: "hidden", justifyContent: "center" },
+  scene: { width: "39%", maxWidth: 172, aspectRatio: 1, position: "absolute", right: "3%" },
   copy: { width: "57%", gap: 7, paddingLeft: 18, paddingVertical: 21, alignItems: "flex-start" },
   caption: { fontSize: 13, lineHeight: 19, color: colors.blueDark, fontWeight: "700" },
   title: { color: colors.ink, fontSize: 23, lineHeight: 31, letterSpacing: -0.7, fontWeight: "800" },
@@ -176,7 +173,7 @@ const useStyles = createThemedStyles(colors => StyleSheet.create({
   row: { flexDirection: "row", gap: 12 },
   translation: { flex: 1, borderRadius: 22, backgroundColor: colors.blueSoft, overflow: "hidden", justifyContent: "space-between" },
   translationLabel: { fontSize: 17, lineHeight: 24, color: colors.ink, fontWeight: "800", margin: 14 },
-  translationArt: { width: "90%", maxWidth: 183, alignSelf: "flex-end", aspectRatio: 180 / 148 },
+  translationArt: { width: "80%", maxWidth: 150, alignSelf: "center", aspectRatio: 1 },
   heading: { marginTop: 16, flexDirection: "row", alignItems: "center", flexWrap: "wrap", justifyContent: "space-between" },
   edit: { minHeight: 44, justifyContent: "center", paddingHorizontal: 5 },
   section: { color: colors.ink, fontWeight: "800", fontSize: 18, lineHeight: 25 },

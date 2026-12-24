@@ -102,3 +102,12 @@ test("방 생성 408·503 후 같은 요청만 보류하며 친구 요청과 다
     session.dispose();
   }
 });
+
+test("고양이 설정을 복원하고 이전 앱이나 예상 밖의 값은 흰색으로 표시한다", () => {
+  const saved = readHome(JSON.stringify({ mascot: "ink", layout: "translate" }));
+
+  assert.equal(saved.mascot, "ink");
+  assert.equal(saved.layout, "translate");
+  assert.equal(readHome("{}").mascot, "white");
+  assert.equal(readHome('{"mascot":"invalid"}').mascot, "white");
+});

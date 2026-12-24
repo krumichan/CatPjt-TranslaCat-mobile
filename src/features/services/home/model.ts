@@ -13,10 +13,10 @@ export const servicePaths = {
 
 export type ServiceId = keyof typeof servicePaths;
 export type HomeLayout = "resume" | "translate";
-export type HomePreferences = { layout: HomeLayout; order: ServiceId[] };
+export type HomePreferences = { layout: HomeLayout; order: ServiceId[]; mascot: "white" | "ink" };
 
 const ids = Object.keys(servicePaths) as ServiceId[];
-export const defaultHome: HomePreferences = { layout: "resume", order: ids };
+export const defaultHome: HomePreferences = { layout: "resume", order: ids, mascot: "white" };
 
 // 현재 앱에서 허용한 서비스 이름만 복원한다.
 function isService(value: unknown): value is ServiceId {
@@ -31,6 +31,7 @@ export function readHome(raw: string | null): HomePreferences {
     const order: ServiceId[] = Array.isArray(saved?.order) ? saved.order.filter(isService) : [];
 
     return {
+      mascot: saved?.mascot === "ink" ? "ink" : "white",
       layout: saved?.layout === "translate" ? "translate" : "resume",
       order: [...new Set([...order, ...ids])],
     };
