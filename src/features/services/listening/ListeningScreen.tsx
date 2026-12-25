@@ -1,44 +1,64 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState, type ReactNode } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { setAudioModeAsync, useAudioPlayer, useAudioPlayerStatus } from "expo-audio";
 import { useFocusEffect } from "expo-router";
-import { View } from "react-native";
+import { FlatList, View } from "react-native";
 
+import { useAuth } from "@/auth/AuthProvider";
 import { useAppLanguage } from "@/ui/AppLanguageProvider";
 import { Button } from "@/ui/components";
 import { RequestState, ServiceCard, ServicePage, ServiceText } from "../ServicePage";
 import { useServiceCommand } from "../useServiceCommand";
-import { useServiceQuery } from "../useServiceQuery";
-import { activeLine, type Episode, type Mark } from "./model";
+import { serviceQueryKey, useServiceQuery } from "../useServiceQuery";
+import { activeLine, applySavedMark, indexEpisodes, listeningQueue, type Episode, type ListeningTab, type Mark } from "./model";
+
+const emptyEpisodes: Episode[] = [];
+const emptyMarks: Mark[] = [];
+const marksPath = "/listening/marks";
+const marksKey = ["listening", "marks"] as const;
 
 /** 로그인된 세션에서만 듣기 목록과 현재 재생 화면을 유지한다. */
 export default function ListeningScreen() {
   const { t } = useAppLanguage();
-  const enabled = process.env.EXPO_PUBLIC_LISTENING_ENABLED === "true";
   return (
     <ServicePage scene="listening" title={t("일본어 듣기", "日本語リスニング")}
       description={t("일상 대화와 방송을 자막과 함께 들어요.", "日常会話やラジオを字幕付きで楽しめます。")}>
-      {enabled ? <Library /> : <ServiceText>{t("준비 중이에요.", "準備中です。")}</ServiceText>}
+      {header => <Library header={header} />}
     </ServicePage>
   );
 }
 
-/** 저장 목록을 새로 읽어도 현재 재생 위치를 유지한다. */
-function Library() {
+/** 가상 목록의 머리글에 플레이어를 둔다. 표시 목록을 갱신해도 선택 회차와 재생 위치는 유지한다. */
+function Library({ header }: { header: ReactNode }) {
   const { t } = useAppLanguage();
+  const { sessionKey, isCurrentSession } = useAuth();
+  const queryClient = useQueryClient();
   const catalog = useServiceQuery<Episode[]>(["listening", "catalog"], "/listening/catalog");
-  const marks = useServiceQuery<Mark[]>(["listening", "marks"], "/listening/marks");
+  const marks = useServiceQuery<Mark[] | null>(marksKey, marksPath);
   const command = useServiceCommand();
   const [selected, select] = useState<{ id: string; line: number; revision: number }>();
-  const [tab, setTab] = useState<"all" | "saved" | "rewind">("all");
-  const episodes = catalog.data ?? [];
-  const current = episodes.find(item => item.id === selected?.id) ?? episodes[0];
-  const items = marks.data ?? [];
+  const [tab, setTab] = useState<ListeningTab>("all");
 
-  // 표시 여부의 최종값을 보내고 성공 후 서버 목록으로 교체한다.
+  // 카탈로그 갱신 때에만 색인을 다시 만들고, 임시 목록은 현재 탭과 표시 변경에 맞춰 계산한다.
+  const episodes = catalog.data ?? emptyEpisodes;
+  const items = marks.data ?? emptyMarks;
+  const byId = useMemo(() => indexEpisodes(episodes), [episodes]);
+  const current = (selected && byId.get(selected.id)) ?? episodes[0];
+  const start = current && selected && current.id === selected.id && current.lines[selected.line] ? selected.line : 0;
+  const queue = useMemo(() => listeningQueue(tab, episodes, byId, items), [tab, episodes, byId, items]);
+
+  // 서버가 수락한 최종값만 현재 계정 캐시에 적용한다. 실패한 쓰기는 기존 목록을 보존한다.
   function update(mark: Mark, enabled: boolean) {
-    void command.run((api, signal) => api.request("/listening/marks", {
+    const queryKey = serviceQueryKey(sessionKey, marksKey, marksPath);
+    void command.run((api, signal) => api.request(marksPath, {
       method: "PUT", body: { ...mark, enabled }, signal,
-    }), async () => { await marks.refetch(); });
+    }), async () => {
+      // 저장 전의 GET 응답이 새 표시를 덮지 못하게 한다. 이후 정상 재조회는 서버와 다시 동기화한다.
+      await queryClient.cancelQueries({ queryKey, exact: true });
+      if (isCurrentSession(sessionKey)) {
+        queryClient.setQueryData<Mark[] | null>(queryKey, previous => applySavedMark(previous, mark, enabled));
+      }
+    });
   }
 
   // 같은 회차 안의 다른 대사로 이동해도 새 시작 위치를 적용한다.
@@ -46,30 +66,36 @@ function Library() {
     select(previous => ({ id, line, revision: (previous?.revision ?? 0) + 1 }));
   }
 
-  const queue = tab === "all" ? episodes.map(entry => ({ entry, line: 0 })) : items.flatMap(mark => {
-    const entry = episodes.find(item => item.id === mark.episode);
-    return mark.kind === tab && entry?.lines[mark.line] ? [{ entry, line: mark.line }] : [];
-  });
-
   return (
-    <>
-      <RequestState pending={catalog.isPending} error={catalog.error} retry={() => void catalog.refetch()} />
-      <RequestState error={marks.error || command.error} retry={() => void marks.refetch()} />
-      {current?.audio && current.audio.startsWith("https://") &&
-        <ListeningPlayer key={current.id + ":" + (selected?.revision ?? 0)}
-          episode={current} start={selected?.line ?? 0} marks={items} onMark={update}
-          busy={command.busy || marks.isFetching || marks.isError} />}
-      {current && !current.audio && <ServiceText>{t("음원을 준비하고 있어요.", "音源を準備中です。")}</ServiceText>}
-      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-        <Button secondary={tab !== "all"} label={t("전체", "すべて")} onPress={() => setTab("all")} />
-        <Button secondary={tab !== "saved"} label={t("보관함", "保存済み")} onPress={() => setTab("saved")} />
-        <Button secondary={tab !== "rewind"} label={t("다시 듣기", "聞き直す")} onPress={() => setTab("rewind")} />
-      </View>
-      {!queue.length && catalog.isSuccess && <ServiceText>{t("아직 항목이 없어요.", "まだ項目がありません。")}</ServiceText>}
-      {queue.map(({ entry, line }) => <Button key={entry.id + ":" + line} secondary
-        label={tab === "all" ? entry.level + " · " + entry.title : entry.lines[line].ja}
-        onPress={() => choose(entry.id, line)} />)}
-    </>
+    <FlatList data={queue} keyExtractor={({ entry, line }) => entry.id + ":" + line}
+      contentContainerStyle={{ paddingBottom: 32 }}
+      ListHeaderComponent={(
+        <View style={{ gap: 12, paddingBottom: 12 }}>
+          {header}
+          <RequestState pending={catalog.isPending} error={catalog.error} retry={() => void catalog.refetch()} />
+          <RequestState error={marks.error || command.error} retry={() => void marks.refetch()} />
+          {current?.audio && current.lines.length > 0 && current.audio.startsWith("https://") && (
+            <ListeningPlayer key={current.id + ":" + (selected?.revision ?? 0)}
+              episode={current} start={start} marks={items} onMark={update}
+              busy={command.busy || marks.isFetching || !marks.isSuccess} />
+          )}
+          {current && !current.audio && <ServiceText>{t("음원을 준비하고 있어요.", "音源を準備中です。")}</ServiceText>}
+          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+            <Button secondary={tab !== "all"} label={t("전체", "すべて")} onPress={() => setTab("all")} />
+            <Button secondary={tab !== "saved"} label={t("보관함", "保存済み")} onPress={() => setTab("saved")} />
+            <Button secondary={tab !== "rewind"} label={t("다시 듣기", "聞き直す")} onPress={() => setTab("rewind")} />
+          </View>
+        </View>
+      )}
+      ListEmptyComponent={catalog.isSuccess
+        ? <ServiceText>{t("아직 항목이 없어요.", "まだ項目がありません。")}</ServiceText> : undefined}
+      renderItem={({ item: { entry, line } }) => (
+        <View style={{ marginBottom: 12 }}>
+          <Button secondary label={tab === "all" ? entry.level + " · " + entry.title : entry.lines[line].ja}
+            onPress={() => choose(entry.id, line)} />
+        </View>
+      )}
+    />
   );
 }
 
