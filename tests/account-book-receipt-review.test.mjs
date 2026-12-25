@@ -8,6 +8,7 @@ import {
   editReceiptReview, editReceiptPayment, hasValidReceiptSource, receiptSourceKey, selectReceiptReview,
   selectRegisterableReceiptReviews, summarizeReceiptSelection, validateReceiptForRegistration,
 } from "../src/features/account-book/receiptReview.ts";
+import { recalculateAmountFacts } from "../src/features/account-book/receipt-review/money.ts";
 
 const ready = {
   receiptId: "receipt-1", title: "Coffee", storeName: "Cafe", originalAmount: "12.34",
@@ -22,6 +23,33 @@ const ready = {
 };
 const response = (receipts) => ({ receipts, receiptCount: receipts.length, warnings: [], ocrEngine: null, usedAi: true });
 const reviews = (...items) => createReceiptReview(response(items.length ? items : [ready]));
+
+test("영수증 수정 미리보기의 결제·제외 판단은 서버 정책과 일치한다", () => {
+  // 영수증 검토 화면의 정상 항목과 서버가 반환하는 결제 원자료를 구성한다.
+  const [item] = reviews();
+  const card = (amount, duplicateGroup = null) => ({ paymentType: "CREDIT_CARD", amount, duplicateGroup });
+  const points = { paymentType: "LOYALTY_POINTS", amount: "20", duplicateGroup: null };
+  const cases = [
+    [{ paymentBreakdown: [points, card("80")] }, "80", "READY", "SETTLED_PAYMENT_EXCLUDING_LOYALTY_POINTS"],
+    [{ purchaseTotal: "20", paymentBreakdown: [points] }, "0", "EXCLUDED", "FULL_LOYALTY_REDEMPTION"],
+    [{ paymentBreakdown: [card("100.0", "same"), card("100.00", " same ")] }, "100", "READY", "SETTLED_PAYMENT_EXCLUDING_LOYALTY_POINTS"],
+    [{ paymentBreakdown: [card("100", "same"), card("99", "same")] }, "", "NEEDS_REVIEW", "PAYMENT_DUPLICATE_CONFLICT"],
+    [{ paymentBreakdown: [card("0100.0"), card("100.0")] }, "100", "READY", "SETTLED_PAYMENT_EXCLUDING_LOYALTY_POINTS"],
+    [{ paymentBreakdown: [card("100.0"), card("100.00")] }, "", "NEEDS_REVIEW", "PAYMENT_TOTAL_MISMATCH"],
+    [{ cashTendered: "-100" }, "", "NEEDS_REVIEW", "INVALID_CASH_FACTS"],
+    [{ change: "0.000000001" }, "", "NEEDS_REVIEW", "INVALID_CASH_FACTS"],
+    [{ purchaseTotal: "100000000000000000000" }, "", "NEEDS_REVIEW", "MISSING_OR_INVALID_PURCHASE_TOTAL"],
+    [{ paymentBreakdown: [card("100000000000000000000")] }, "", "NEEDS_REVIEW", "INVALID_PAYMENT_ALLOCATION"],
+    [{ purchaseTotal: "99999999999999999999.12345678", cashTendered: " " },
+      "99999999999999999999.12345678", "READY", "PURCHASE_TOTAL_NO_PAYMENT_ALLOCATION"],
+  ];
+
+  // 합계 및 그 근거를 비교한다. 실패한 금액이 등록에 쓰일 값으로 남으면 안 된다.
+  for (const [facts, amount, status, reason] of cases) {
+    const result = recalculateAmountFacts({ ...item, purchaseTotal: "100", ...facts });
+    assert.deepEqual([result.originalAmount, result.reviewStatus, result.amountReason], [amount, status, reason], JSON.stringify(facts));
+  }
+});
 
 test("one receipt becomes one independent selected review candidate with decimal strings", () => {
   const [item] = reviews();
