@@ -17,6 +17,7 @@ export function buildAppConfig(env?: BuildEnvironment): ExpoConfig & {
   extra: {
     appEnvironment: AppEnvironment;
     apiBaseUrl?: string;
+    disabledServices?: string[];
     eas?: { projectId: string };
   };
 };

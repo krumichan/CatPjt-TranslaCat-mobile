@@ -40,18 +40,24 @@ export function readHome(raw: string | null): HomePreferences {
   }
 }
 
-/** 바로가기와 최근 목록 모두 현재 로그인에서 확인한 소설 권한과 듣기 공개 설정을 따른다. */
-export function visibleServices(entries: ServiceId[], novels: boolean, listening: boolean) {
-  return entries.filter(id => (id !== "novels" || novels) && (id !== "listening" || listening));
+/** 바로가기와 최근 목록에 서비스 설정과 소설 권한을 적용한다. 저장된 원래 순서는 그대로 돌려 쓸 수 있다. */
+export function visibleServices(
+  entries: ServiceId[],
+  novels: boolean,
+  listening: boolean,
+  available?: Partial<Record<ServiceId, boolean>>,
+) {
+  return entries.filter(id => available?.[id] !== false
+    && (id !== "novels" || novels) && (id !== "listening" || listening));
 }
 
 /** 열린 화면의 서비스만 기록한다. 상세 경로의 문서 이름이나 대화방·장부 번호는 남기지 않는다. */
-export function recordVisit(entries: ServiceId[], path: string): ServiceId[] {
+export function recordVisit(entries: ServiceId[], path: string, available?: Partial<Record<ServiceId, boolean>>): ServiceId[] {
   const id = path.startsWith("/account-books/") ? "ledger"
     : path.startsWith("/chat/") || path === "/friends" || path === "/open" ? "chat"
     : ids.find(key => path === servicePaths[key] || path.startsWith(servicePaths[key] + "/"));
 
-  if (!id || entries[0] === id) return entries;
+  if (!id || available?.[id] === false || entries[0] === id) return entries;
   return [id, ...entries.filter(item => item !== id)].slice(0, 5);
 }
 

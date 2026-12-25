@@ -7,6 +7,7 @@ import { useRef, useState } from "react";
 
 import { ApiError } from "@/api/client";
 import { useAuth } from "@/auth/AuthProvider";
+import { runtime } from "@/config/runtime";
 import { useAppLanguage } from "@/ui/AppLanguageProvider";
 import { ActionRow, Button } from "@/ui/components";
 import { RequestState, ServiceCard, ServicePage, ServiceText } from "../ServicePage";
@@ -111,7 +112,8 @@ function WordbookFlow({ initial }: { initial: string | null }) {
       <RequestState pending={query.isPending} error={query.error} retry={() => void query.refetch()} />
       {!query.isPending && !query.error && entries.length === 0 && <ServiceCard>
         <ServiceText>{t("저장한 표현이 없어요.", "保存した表現はありません。")}</ServiceText>
-        <Button label={t("사진에서 표현 찾기", "写真から表現を探す")} onPress={() => router.push("/image-translation")} />
+        {runtime.services.photo && <Button label={t("사진에서 표현 찾기", "写真から表現を探す")}
+          onPress={() => router.push("/image-translation")} />}
       </ServiceCard>}
       {!!entries.length && !matches.length && <ServiceText>
         {t("불러온 표현 중 일치하는 항목이 없어요.", "読み込んだ表現に一致する項目がありません。")}

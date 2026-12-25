@@ -76,6 +76,22 @@ test('검수 작문과 예약 전송은 검증된 HTTPS 빌드에서 각각 명�
   assert.equal(local.webAiScheduledDelivery, undefined);
 });
 
+test('선택 서비스 설정은 지원하는 ID만 공개하고 듣기 배경 재생을 독립적으로 설정한다', () => {
+  // 기본값, 이전 듣기 활성화, 일부 서비스 차단을 각각 구성한다.
+  const defaults = buildAppConfig({});
+  const env = { EXPO_PUBLIC_LISTENING_ENABLED: 'true', EXPO_PUBLIC_API_URL: 'https://fixture.example/api/v1', TRANSLACAT_CURATED_WRITING: 'true' };
+  const enabled = buildAppConfig(env);
+  const disabled = buildAppConfig({ ...env, TRANSLACAT_DISABLED_SERVICES: ' listening , ledger, chat, ledger, unknown ' });
+  const audio = (config: ReturnType<typeof buildAppConfig>) =>
+    config.plugins?.find(plugin => Array.isArray(plugin) && plugin[0] === 'expo-audio');
+
+  assert.equal(defaults.extra.disabledServices, undefined);
+  assert.deepEqual(disabled.extra.disabledServices, ['listening', 'ledger']);
+  assert.equal(disabled.extra.curatedWriting, true);
+  assert.match(JSON.stringify(audio(enabled)), /"enableBackgroundPlayback":true/);
+  assert.match(JSON.stringify(audio(disabled)), /"enableBackgroundPlayback":false/);
+});
+
 test('insecure or placeholder production URLs and embedded credentials are rejected', () => {
   for (const url of ['http://api.translacat.app', 'https://localhost/api/v1', 'https://10.0.2.2/api/v1', 'https://192.0.2.1/api/v1', 'https://api.example.com', 'https://api.example.com.', 'https://api.invalid', 'https://user:password@api.translacat.app', 'https://api.translacat.app?token=private', 'https://api.translacat.app#private']) {
     assert.throws(() => buildAppConfig({ ...productionEnvironment, EXPO_PUBLIC_API_URL: url }), /EXPO_PUBLIC_API_URL/);

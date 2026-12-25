@@ -4,6 +4,7 @@ import { createContext, useContext, useEffect, useRef, useState, type ReactNode 
 import { Platform } from "react-native";
 
 import { useAuth } from "@/auth/AuthProvider";
+import { runtime } from "@/config/runtime";
 import { defaultHome, readHome, recordVisit, type HomePreferences, type ServiceId } from "./model";
 
 type PreferenceState = { owner: string | null; value: HomePreferences; failed: boolean };
@@ -38,7 +39,7 @@ export function HomeProvider({ children }: { children: ReactNode }) {
 
   // 계정 또는 방문 서비스가 달라졌을 때만 이전 목록을 교체한다. 첫 채팅 탭은 방문 기록에서 뺀다.
   const entries = history.owner === owner ? history.recent : [];
-  const recent = owner && path !== "/" ? recordVisit(entries, path) : entries;
+  const recent = owner && path !== "/" ? recordVisit(entries, path, runtime.services) : entries;
   if (history.owner !== owner || history.recent !== recent) setHistory({ owner, recent });
 
   // 같은 계정으로 곧바로 재로그인해도 마지막 저장이 끝난 뒤 복원한다.

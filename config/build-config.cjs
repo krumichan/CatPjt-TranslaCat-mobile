@@ -162,6 +162,12 @@ function buildAppConfig(env = process.env) {
   const suffix = settings.appEnvironment === 'production' ? '' : ` (${settings.appEnvironment === 'development' ? 'Dev' : 'Preview'})`;
   const scheme = settings.appEnvironment === 'production' ? 'translacat' : `translacat-${settings.appEnvironment === 'development' ? 'dev' : 'preview'}`;
 
+  // 호환되는 메뉴 ID만 공개 설정으로 넘긴다. 기존 듣기 활성화 값과 기본 동작은 유지한다.
+  const optionalServices = new Set(['photo', 'voice', 'words', 'ledger', 'novels', 'learning', 'listening']);
+  const disabledServices = [...new Set((value(env, 'TRANSLACAT_DISABLED_SERVICES') ?? '')
+    .split(',').map(id => id.trim()).filter(id => optionalServices.has(id)))];
+  const backgroundListening = env.EXPO_PUBLIC_LISTENING_ENABLED === 'true' && !disabledServices.includes('listening');
+
   // 클라이언트에 공개되는 extra는 허용한 연결 정보만 직접 작성한다.
   return {
     name: `TranslaCat${suffix}`,
@@ -182,13 +188,14 @@ function buildAppConfig(env = process.env) {
     web: { bundler: 'metro', output: 'static' },
     plugins: ['expo-router', ['expo-notifications', { defaultChannel: 'chat-messages' }], 'expo-secure-store', 'expo-dev-client', 'expo-web-browser',
       ['expo-image-picker', { photosPermission: '프로필 사진, 가계부 영수증, 번역할 이미지를 선택해 주세요.', cameraPermission: '가계부에 등록할 영수증과 번역할 이미지를 촬영하려면 카메라 접근이 필요해요.', microphonePermission: '음성 번역과 말하기 연습에 마이크를 사용해요.' }],
-      ['expo-audio', { microphonePermission: '음성 번역과 말하기 연습에 마이크를 사용해요.', enableBackgroundPlayback: env.EXPO_PUBLIC_LISTENING_ENABLED === 'true', enableBackgroundRecording: false }],
+      ['expo-audio', { microphonePermission: '음성 번역과 말하기 연습에 마이크를 사용해요.', enableBackgroundPlayback: backgroundListening, enableBackgroundRecording: false }],
       './plugins/with-android-text-layout.cjs',
       ...(settings.iosCameraShareAppGroup ? [['./plugins/with-camera-image-share.cjs', { appGroup: settings.iosCameraShareAppGroup }]] : []),
     ],
     experiments: { typedRoutes: true },
     extra: {
       appEnvironment: settings.appEnvironment,
+      ...(disabledServices.length ? { disabledServices } : {}),
       ...(settings.apiBaseUrl ? { apiBaseUrl: settings.apiBaseUrl } : {}),
       ...(settings.projectId ? { eas: { projectId: settings.projectId } } : {}),
       ...(settings.apiBaseUrl?.startsWith('https://') && value(env, 'TRANSLACAT_WEB_AI_SCHEDULED_DELIVERY') === 'true'
