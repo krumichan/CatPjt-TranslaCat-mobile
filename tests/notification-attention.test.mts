@@ -33,6 +33,29 @@ test("요약은 현재 인증 API로 조회하며 잘못된 응답을 배지 값
   assert.deepEqual(calls, [{ url: "https://api.example.invalid/api/v1/chat/notifications/summary", authorization: "Bearer synthetic-token" }]);
 });
 
+test("채팅 요약 미제공은 현재 계정을 폐기하지 않고 성공 응답으로 다시 복구한다", async () => {
+  // 같은 유효 세션에서 경로 부재와 게이트웨이 오류 뒤 서비스를 다시 연결한다.
+  let status = 404;
+  let unauthorized = 0;
+  const api = createApiClient({ baseUrl: "https://api.example.invalid/api/v1", accessToken: async () => "synthetic-token",
+    onUnauthorized: () => { unauthorized++; },
+    fetcher: async () => new Response(JSON.stringify({ body: summary }), { status }) });
+  const service = createAttentionService(api);
+
+  for (const unavailable of [404, 410, 501, 502, 503, 504]) {
+    status = unavailable;
+    assert.equal(await service.summary(), null);
+  }
+  assert.equal(unauthorized, 0);
+  status = 200;
+  assert.deepEqual(await service.summary(), summary);
+
+  // 정상 인증 거절은 기존의 세션 처리와 HTTP 오류 경로를 유지한다.
+  status = 401;
+  await assert.rejects(service.summary(), { code: "HTTP_401" });
+  assert.equal(unauthorized, 1);
+});
+
 test("토큰 대기 시간 초과와 취소 뒤에는 늦은 요약을 적용하지 않는다", async () => {
   // 준비
   let resolve!: (value: string) => void;

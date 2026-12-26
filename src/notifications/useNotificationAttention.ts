@@ -14,6 +14,7 @@ import {
 } from "@/notifications/badge";
 import { parseNotification } from "@/notifications/intent";
 
+/** 현재 계정의 채팅 배지를 관리하고, 채팅 요약이 비가용하면 정기 조회를 중지한다. */
 export function useNotificationAttention(registration: { sessionKey: string | null; accountBindingId: string | null }) {
   const auth = useAuth();
   const { isCurrentSession } = auth;
@@ -44,9 +45,12 @@ export function useNotificationAttention(registration: { sessionKey: string | nu
           ]);
         }
       } finally { if (timer) clearTimeout(timer); }
-      return { ...await service.summary(signal), presentedBeforeSummary };
+      const current = await service.summary(signal);
+      return current && { ...current, presentedBeforeSummary };
     },
-    enabled: active && !!sessionKey, retry: false, staleTime: 0, refetchInterval: active ? 30000 : false
+    enabled: active && !!sessionKey, retry: false, staleTime: 0,
+    // 정기 조회는 멈추고 기존 앱 복귀·알림·명시 재시도로 다시 확인한다.
+    refetchInterval: query => active && query.state.data !== null ? 30000 : false,
   });
 
   useLayoutEffect(() => {
