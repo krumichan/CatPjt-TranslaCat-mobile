@@ -256,6 +256,28 @@ test("계정 변경·dispose 뒤 feed 이벤트는 이전 계정 캐시를 갱�
   assert.deepEqual(h.client.connectHeaders, {});
 });
 
+test("초대 소켓은 연결 성공부터 다시 세고 연속 종료가 반복되면 백그라운드 재연결을 정지한다", async () => {
+  // 정상 연결 전후의 연속 종료를 소켓 콜백으로 전달한다.
+  const h = feedFixture();
+  h.configuration.onWebSocketClose?.({} as never);
+  h.configuration.onWebSocketClose?.({} as never);
+  await h.configuration.beforeConnect?.(h.client);
+  h.configuration.onConnect?.({} as never);
+  h.configuration.onWebSocketClose?.({} as never);
+  h.configuration.onWebSocketClose?.({} as never);
+  assert.equal(h.client.reconnectDelay, 3000);
+  assert.equal(h.calls.deactivate, 0);
+
+  // 연속 세 번째 종료 뒤에는 토큰과 재연결을 꺼서 늦은 이벤트도 무시한다.
+  h.configuration.onWebSocketClose?.({} as never);
+  h.configuration.onConnect?.({} as never);
+  assert.equal(h.client.reconnectDelay, 0);
+  assert.equal(h.calls.deactivate, 1);
+  assert.equal(h.calls.refresh, 1);
+  assert.deepEqual(h.client.connectHeaders, {});
+  h.stop();
+});
+
 test("일시 토큰 오류 feed는 비인증 CONNECT 없이 backoff하고 폐기 후 재연결하지 않는다", async () => {
   // 준비
   const h = feedFixture(async () => { throw new ApiError(0, "SESSION_REFRESH_UNAVAILABLE"); });

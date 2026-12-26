@@ -13,6 +13,9 @@ export function isInvitationRefresh(body: string) {
   } catch { return false; }
 }
 
+const MAX_CONSECUTIVE_SOCKET_CLOSES = 3;
+
+/** 초대 백그라운드 연결은 연속 종료가 반복되면 다음 연결 수명까지 쉬고, 현재 세션만 구독한다. */
 export function connectInvitationFeed(input: {
   apiBaseUrl: string;
   accessToken(): Promise<string | null>;
@@ -26,6 +29,7 @@ export function connectInvitationFeed(input: {
   let disposed = false;
   let terminal = false;
   let failures = 0;
+  let socketCloses = 0;
   let cancelRetry: (() => void) | null = null;
   const current = () => !disposed && !terminal && input.isCurrent();
   const later = dependencies.schedule ?? ((callback, delay) => { const timer = setTimeout(callback, delay); return () => clearTimeout(timer); });
@@ -64,6 +68,7 @@ export function connectInvitationFeed(input: {
     },
     onConnect: () => {
       if (!current()) return;
+      socketCloses = 0;
       client.subscribe(chatRealtime.notificationQueue, frame => { if (current() && isInvitationRefresh(frame.body)) input.refresh(); });
       client.subscribe(chatRealtime.readQueue, frame => {
         if (!current() || frame.body.length > 262144) return;
@@ -76,6 +81,10 @@ export function connectInvitationFeed(input: {
         } catch { /* 실시간 입력은 집계에 직접 더하거나 빼지 않는다. */ }
       });
       input.refresh();
+    },
+    onWebSocketClose: () => {
+      // REST와 별개로 소켓만 제거된 경우에도 백그라운드 연결을 계속 열지 않는다.
+      if (current() && ++socketCloses >= MAX_CONSECUTIVE_SOCKET_CLOSES) stop();
     },
     onStompError: stop,
   };
