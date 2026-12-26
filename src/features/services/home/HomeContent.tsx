@@ -2,6 +2,7 @@ import { useRouter } from "expo-router";
 import { useState } from "react";
 import { Image, Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 
+import { runtime } from "@/config/runtime";
 import { useAppLanguage } from "@/ui/AppLanguageProvider";
 import { Mascot } from "@/ui/Mascot";
 import { hasCat } from "@/ui/mascotAssets";
@@ -38,14 +39,14 @@ function useNames(): Record<ServiceId, string> {
   };
 }
 
-// 실제 미완료 학습이 없는 계정은 최근 연 서비스 또는 첫 사진 번역으로 진입한다.
-function ResumeCard({ recent }: { recent?: ServiceId }) {
+// 미완료 학습이 없으면 이용 가능한 최근 서비스나 기본 바로가기를 연다.
+function ResumeCard({ recent, fallback }: { recent?: ServiceId; fallback: ServiceId }) {
   const { t } = useAppLanguage();
   const router = useRouter();
   const styles = useStyles();
   const names = useNames();
-  const practice = useHomePractice(true);
-  const service = practice?.domain === "LISTENING" ? "listening" : practice ? "learning" : recent ?? "photo";
+  const practice = useHomePractice(runtime.services.learning);
+  const service = practice?.domain === "LISTENING" ? "listening" : practice ? "learning" : recent ?? fallback;
   const { mode } = useAppTheme();
   const label = practice
     ? practice.domain === "LISTENING" ? t("듣기 연습", "聞き取り練習")
@@ -81,12 +82,12 @@ function ResumeCard({ recent }: { recent?: ServiceId }) {
 }
 
 // 번역 중심 홈에서는 촬영과 음성 권한을 미리 요청하지 않고 해당 화면을 열기만 한다.
-function TranslationCards() {
+function TranslationCards({ entries }: { entries: readonly ("photo" | "voice")[] }) {
   const styles = useStyles();
   const router = useRouter();
   const names = useNames();
   return <View style={styles.row}>
-    {(["photo", "voice"] as const).map(id =>
+    {entries.map(id =>
       <Pressable key={id} accessibilityRole="button" onPress={() => router.navigate(servicePaths[id])}
         style={({ pressed }) => [styles.translation, pressed && styles.pressed]}>
         <Text style={styles.translationLabel}>{names[id]} ›</Text>
@@ -106,8 +107,10 @@ export function HomeContent({ novels, listening }: { novels: boolean; listening:
   const router = useRouter();
   const [editing, setEditing] = useState(false);
   const [first, setFirst] = useState<ServiceId | null>(null);
-  const entries = visibleServices(order, novels, listening);
-  const history = visibleServices(recent, novels, listening);
+  const entries = visibleServices(order, novels, listening, runtime.services);
+  const history = visibleServices(recent, novels, listening, runtime.services);
+  const translationEntries = (["photo", "voice"] as const).filter(id => runtime.services[id]);
+  const resumeFallback = entries.includes("photo") ? "photo" : entries[0] ?? "chat";
   const columns = Math.max(1, Math.min(4, Math.floor((Math.min(680, width) - 40) / (77 * fontScale))));
 
   // 편집 도중 권한이 사라진 메뉴는 교환 대상에서도 제외한다.
@@ -119,7 +122,9 @@ export function HomeContent({ novels, listening }: { novels: boolean; listening:
   }
 
   return <>
-    {layout === "translate" ? <TranslationCards /> : <ResumeCard recent={history[0]} />}
+    {layout === "translate" && translationEntries.length > 0
+      ? <TranslationCards entries={translationEntries} />
+      : <ResumeCard recent={history[0]} fallback={resumeFallback} />}
     <View style={styles.heading}>
       <Text accessibilityRole="header" style={styles.section}>{t("바로가기", "ショートカット")}</Text>
       <Pressable accessibilityRole="button" accessibilityState={{ selected: editing }}

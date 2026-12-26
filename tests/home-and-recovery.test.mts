@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { ApiError } from "../src/api/client.ts";
+import { resolveServiceAvailability } from "../src/config/service-availability.ts";
 import { draftAfterSend } from "../src/features/chat/draft.ts";
 import { createFriendActionSession, groupKey } from "../src/features/friends/action-session.ts";
 import { defaultHome, readHome, recordVisit, swapShortcuts, visibleServices } from "../src/features/services/home/model.ts";
@@ -32,6 +33,24 @@ test("서비스 기록에는 내부 식별자를 보관하지 않고 소설 권�
   assert.deepEqual(visibleServices(recent, false, false), ["ledger"]);
   assert.equal(recordVisit(recent, "/settings"), recent);
   assert.deepEqual(recordVisit(recent, "/ledger"), ["ledger", "novels"]);
+});
+
+test("선택 모듈 차단은 다른 바로가기·최근 기록과 이전 홈 설정을 보존한다", () => {
+  const saved = readHome(JSON.stringify({ order: ["ledger", "voice", "chat", "learning", "support"] }));
+  const disabled = resolveServiceAvailability(["ledger", "voice", "chat", "unknown"], true);
+  const defaults = resolveServiceAvailability(undefined, false);
+
+  // 비활성화한 상세 화면은 방문 기록을 바꾸지 않고 다른 서비스는 기존 순서로 연다.
+  const visible = visibleServices(saved.order, false, disabled.listening, disabled);
+  const recent = recordVisit([], "/learning/reading", disabled);
+
+  assert.deepEqual(visible.slice(0, 3), ["chat", "learning", "support"]);
+  assert.ok(visible.includes("listening"));
+  assert.deepEqual(saved.order.slice(0, 3), ["ledger", "voice", "chat"]);
+  assert.equal(recordVisit(recent, "/account-books/123", disabled), recent);
+  assert.deepEqual(recordVisit(recent, "/friends", disabled), ["chat", "learning"]);
+  assert.deepEqual(defaults, { photo: true, voice: true, words: true, ledger: true, novels: true, learning: true, listening: false });
+  assert.equal(resolveServiceAvailability(["listening"], true).listening, false);
 });
 
 test("오늘 미완료인 허용 모드만 이어서 열고 종료·날짜 변경·임의 경로는 무시한다", () => {

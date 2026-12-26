@@ -1,4 +1,5 @@
 import Constants from "expo-constants";
+import { resolveServiceAvailability } from "./service-availability";
 
 type PublicExtras = {
   appEnvironment?: "development" | "preview" | "production";
@@ -6,6 +7,7 @@ type PublicExtras = {
   eas?: { projectId?: string };
   webAiScheduledDelivery?: boolean;
   curatedWriting?: boolean;
+  disabledServices?: readonly string[];
 };
 
 const extras = Constants.expoConfig?.extra as PublicExtras | undefined;
@@ -17,5 +19,6 @@ export const runtime = {
   projectId: Constants.easConfig?.projectId ?? extras?.eas?.projectId ?? null,
   webAiScheduledDelivery: extras?.webAiScheduledDelivery === true,
   curatedWriting: extras?.curatedWriting === true,
+  services: resolveServiceAvailability(extras?.disabledServices, process.env.EXPO_PUBLIC_LISTENING_ENABLED === "true"),
   webBaseUrl: "https://translacat.vercel.app",
 };

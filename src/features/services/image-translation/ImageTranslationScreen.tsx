@@ -4,6 +4,7 @@ import { useCallback, useState } from "react";
 import { AppState, Linking } from "react-native";
 
 import { useAuth } from "@/auth/AuthProvider";
+import { runtime } from "@/config/runtime";
 import { isLiveCameraAvailable } from "@/features/image-translation-live/native-camera";
 import { useAppLanguage } from "@/ui/AppLanguageProvider";
 import { ActionRow, Button } from "@/ui/components";
@@ -96,7 +97,9 @@ function ImageTranslationFlow({ shared }: { shared: string | null }) {
             onPress={() => router.push({ pathname: "/image-translation/live", params: { sourceLanguage: flow.pair.sourceLanguage } })} />
         )}
         <Button label={t("스크린샷 선택", "スクリーンショットを選択")} secondary onPress={() => void flow.pick("SCREENSHOT_PICKER")} disabled={Boolean(busy || saveDraft)} />
-        <ActionRow title={t("내 단어장", "マイ単語帳")} description={t("저장한 표현을 읽고 복습해요.", "保存した表現を読み返して復習できます。")} onPress={() => router.push("/wordbook")} />
+        {runtime.services.words && <ActionRow title={t("내 단어장", "マイ単語帳")}
+          description={t("저장한 표현을 읽고 복습해요.", "保存した表現を読み返して復習できます。")}
+          onPress={() => router.push("/wordbook")} />}
         {busy === "picker" && <RequestState pending />}
         {!photo && Boolean(error) && <ServiceText>{requestError(error, t)}</ServiceText>}
         {error instanceof Error && error.message === "CAMERA_SETTINGS" && (
@@ -149,9 +152,9 @@ function ImageTranslationFlow({ shared }: { shared: string | null }) {
         <ServiceCard>
           <ServiceText heading>{t("번역", "訳文")}</ServiceText>
           <ServiceText>{targetText}</ServiceText>
-          <Button label={t("표현 저장", "表現を保存")} onPress={() => setSaveDraft({
+          {runtime.services.words && <Button label={t("표현 저장", "表現を保存")} onPress={() => setSaveDraft({
             ...flow.pair, sourceText: original, targetText, context: null, sourceLabel: null,
-          })} />
+          })} />}
         </ServiceCard>
       )}
       {photo && saveDraft && (

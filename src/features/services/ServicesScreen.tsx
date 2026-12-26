@@ -1,6 +1,7 @@
 import { useRouter } from "expo-router";
 
 import { useAuth } from "@/auth/AuthProvider";
+import { runtime } from "@/config/runtime";
 import { useAppLanguage } from "@/ui/AppLanguageProvider";
 import { AppHeader, EmptyCard, Screen } from "@/ui/components";
 import { ServiceHeading } from "@/ui/ServiceArt";
@@ -14,7 +15,7 @@ export default function ServicesScreen() {
   const { t } = useAppLanguage();
   const router = useRouter();
   const auth = useAuth();
-  const platforms = useServiceQuery<NovelPlatform[]>(["novel", "platforms"], "/platforms");
+  const platforms = useServiceQuery<NovelPlatform[]>(["novel", "platforms"], runtime.services.novels ? "/platforms" : null);
 
   return (
     <Screen>
@@ -27,7 +28,7 @@ export default function ServicesScreen() {
           onSignIn={() => router.push("/sign-in")} />
       </>}
       {auth.status === "signedIn" && <HomeContent key={auth.sessionKey}
-        novels={platforms.isSuccess} listening={process.env.EXPO_PUBLIC_LISTENING_ENABLED === "true"} />}
+        novels={platforms.isSuccess} listening={runtime.services.listening} />}
     </Screen>
   );
 }

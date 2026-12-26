@@ -9,29 +9,43 @@ import { ServiceHeading, type ServiceScene } from "@/ui/ServiceArt";
 import { BackButton, Button, EmptyCard, PageHeading, Screen } from "@/ui/components";
 import { createThemedStyles, useAppTheme } from "@/ui/ThemeProvider";
 
-/** 서비스 공통 탐색과 제목을 표시하고 로그인된 화면에만 콘텐츠를 연다. 계정별로 자식 화면 상태를 분리한다. */
+/** 로그인된 계정에 서비스 콘텐츠를 연다. 함수 자식은 제목을 받아 자체 스크롤의 머리글로 사용한다. */
 export function ServicePage({ title, description, children, scene }: {
   title: string;
   description: string;
-  children: ReactNode;
+  children: ReactNode | ((header: ReactNode) => ReactNode);
   scene?: ServiceScene;
 }) {
   const router = useRouter();
   const { t } = useAppLanguage();
   const auth = useAuth();
   const styles = useStyles();
+  const header = <>
+    <BackButton onPress={() => router.canGoBack() ? router.back() : router.replace("/services")} />
+    {scene && auth.status === "signedIn"
+      ? <ServiceHeading scene={scene} title={title} description={description} />
+      : <PageHeading title={title} description={description} />}
+  </>;
+
+  // 가상 목록을 바깥 ScrollView로 감싸지 않는다. 로그인 전에는 기존 공통 화면을 사용한다.
+  if (auth.status === "signedIn" && typeof children === "function") {
+    return (
+      <Screen scroll={false}>
+        <View key={auth.sessionKey} style={styles.list}>{children(header)}</View>
+      </Screen>
+    );
+  }
+
   return (
     <Screen>
-      <BackButton onPress={() => router.canGoBack() ? router.back() : router.replace("/services")} />
-      {scene && auth.status === "signedIn"
-        ? <ServiceHeading scene={scene} title={title} description={description} />
-        : <PageHeading title={title} description={description} />}
+      {header}
       {auth.status === "restoring" && <RequestState pending />}
       {auth.status === "signedOut" && (
         <EmptyCard kind="services" title={title} description={t("이 서비스를 이용하려면 로그인해 주세요.", "このサービスを利用するにはログインしてください。")}
           onSignIn={() => router.push("/sign-in")} />
       )}
-      {auth.status === "signedIn" && <View key={auth.sessionKey} style={styles.stack}>{children}</View>}
+      {auth.status === "signedIn" && typeof children !== "function"
+        && <View key={auth.sessionKey} style={styles.stack}>{children}</View>}
     </Screen>
   );
 }
@@ -64,6 +78,7 @@ export function ServiceText({ children, heading = false }: { children: ReactNode
 
 const useStyles = createThemedStyles(colors => StyleSheet.create({
   stack: { gap: 12 },
+  list: { flex: 1 },
   card: { gap: 10, backgroundColor: colors.surface, borderColor: colors.line, borderWidth: 1, borderRadius: 20, padding: 16 },
   heading: { color: colors.ink, fontSize: 18, fontWeight: "700", lineHeight: 26 },
   text: { color: colors.ink, fontSize: 15, lineHeight: 23 },

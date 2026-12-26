@@ -9,11 +9,12 @@ import { createThemedStyles, useAppTheme } from "./ThemeProvider";
 
 export { BrandMark, BrandWordmark } from "@/ui/Brand";
 
-/** 화면 내용을 안전 영역 안에서 스크롤한다. fixedHeader는 스크롤 밖에 두고 topInset으로 상단 여백 적용을 선택한다. */
-export function Screen({ children, topInset = true, fixedHeader }: {
+/** 화면을 안전 영역 안에 놓는다. 세로 목록이 자체 스크롤을 소유하면 scroll을 false로 지정한다. */
+export function Screen({ children, topInset = true, fixedHeader, scroll = true }: {
   children: ReactNode;
   topInset?: boolean;
   fixedHeader?: ReactNode;
+  scroll?: boolean;
 }) {
   const styles = useStyles();
   // 아래 시스템 영역과 콘텐츠 최소 여백을 함께 만족하도록 현재 기기의 안전 영역을 읽는다.
@@ -22,7 +23,7 @@ export function Screen({ children, topInset = true, fixedHeader }: {
   return (
     <SafeAreaView style={styles.screen} edges={topInset ? ["top", "left", "right"] : ["left", "right"]}>
       {fixedHeader && <View style={[styles.content, styles.fixedHeader]}>{fixedHeader}</View>}
-      <ScrollView
+      {scroll ? <ScrollView
         contentContainerStyle={[
           styles.scrollContent,
           { paddingBottom: Math.max(insets.bottom + 16, 32) },
@@ -31,7 +32,9 @@ export function Screen({ children, topInset = true, fixedHeader }: {
         keyboardShouldPersistTaps="handled"
       >
         <View style={styles.content}>{children}</View>
-      </ScrollView>
+      </ScrollView> : (
+        <View style={[styles.content, styles.listContent, { paddingBottom: insets.bottom }]}>{children}</View>
+      )}
     </SafeAreaView>
   );
 }
@@ -213,6 +216,7 @@ export function ActionRow({
 const useStyles = createThemedStyles(colors => StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },
   scrollContent: { flexGrow: 1 },
+  listContent: { flex: 1 },
   content: {
     width: "100%",
     maxWidth: 680,

@@ -1,4 +1,3 @@
-import { isPositiveDecimal } from "../decimalInput.ts";
 import type { ReceiptReviewItem } from "./types.ts";
 import type { ReceiptPaymentItem } from "../types.ts";
 
@@ -16,14 +15,16 @@ export const ZERO = BigInt(0);
 
 export const DECIMAL_UNIT = BigInt(100000000);
 
+// 서버가 저장할 수 있는 비음수 Decimal 사실만 허용한다. 누락과 형식 오류는 둘 다 null로 반환한다.
+function receiptUnits(value: string | null): bigint | null {
+  if (value == null || value.trim().split(".")[0].replace(/^0+/, "").length > 20) return null;
+  return decimalUnits(value);
+}
+
 /** 양의 금액 문자열이 영수증 저장 범위의 정수 20자리·소수 8자리 이내인지 확인한다. */
 export function isValidPositiveMoney(value: string): boolean {
-  if (!isPositiveDecimal(value))
-    return false;
-
-  // 금액의 양수 형식을 먼저 확인한 뒤 선행 0을 제외한 정수 자리와 소수 자리를 따로 센다.
-  const [integerPart, fractionPart = ""] = value.trim().split(".");
-  return integerPart.replace(/^0+/, "").length <= 20 && fractionPart.length <= 8;
+  const units = receiptUnits(value);
+  return units != null && units > ZERO;
 }
 
 /** 음수가 없는 십진 입력을 10⁸ 고정 소수 단위의 정수로 반환한다. 지원 형식 밖이면 null이다. */
@@ -47,7 +48,8 @@ export function decimalText(value: bigint): string {
  * 사실이 충돌하면 빈 기록 금액과 근거 코드를 주고 전액 포인트 결제는 제외로 분류한다.
  */
 export function recalculateAmountFacts(item: ReceiptReviewItem): ReceiptReviewItem {
-  const total = decimalUnits(item.purchaseTotal);
+  // 서버는 결제 배분이 없어도 선택 사항인 현금 원자료의 표기와 범위를 먼저 검증한다.
+  const total = receiptUnits(item.purchaseTotal);
   if (total == null || total <= ZERO)
     return {
       ...item,
@@ -55,6 +57,18 @@ export function recalculateAmountFacts(item: ReceiptReviewItem): ReceiptReviewIt
       reviewStatus: "NEEDS_REVIEW",
       amountReason: "MISSING_OR_INVALID_PURCHASE_TOTAL",
     };
+  const hasTendered = Boolean(item.cashTendered?.trim());
+  const hasChange = Boolean(item.change?.trim());
+  const tendered = receiptUnits(item.cashTendered);
+  const change = receiptUnits(item.change);
+  if ((hasTendered && tendered == null) || (hasChange && change == null)) {
+    return {
+      ...item,
+      originalAmount: "",
+      reviewStatus: "NEEDS_REVIEW",
+      amountReason: "INVALID_CASH_FACTS",
+    };
+  }
   if (!item.paymentBreakdown.length)
     return {
       ...item,
@@ -68,22 +82,24 @@ export function recalculateAmountFacts(item: ReceiptReviewItem): ReceiptReviewIt
   const groups = new Map<string, ReceiptPaymentItem>();
   const collapsed: ReceiptPaymentItem[] = [];
   for (const payment of item.paymentBreakdown) {
-    const amount = decimalUnits(payment.amount);
-    if (amount == null || amount <= ZERO || payment.paymentType === "UNKNOWN")
+    const amount = payment && receiptUnits(payment.amount);
+    if (amount == null || amount <= ZERO
+      || !(PAID_TYPES.has(payment.paymentType) || payment.paymentType === "LOYALTY_POINTS"))
       return {
         ...item,
         originalAmount: "",
         reviewStatus: "NEEDS_REVIEW",
         amountReason: "INVALID_PAYMENT_ALLOCATION",
       };
-    if (!payment.duplicateGroup)
+    const group = payment.duplicateGroup?.trim();
+    if (!group)
       collapsed.push(payment);
     else {
-      const previous = groups.get(payment.duplicateGroup);
+      const previous = groups.get(group);
       if (!previous) {
-        groups.set(payment.duplicateGroup, payment);
+        groups.set(group, payment);
         collapsed.push(payment);
-      } else if (previous.paymentType !== payment.paymentType || previous.amount !== payment.amount)
+      } else if (previous.paymentType !== payment.paymentType || decimalUnits(previous.amount) !== amount)
         return {
           ...item,
           originalAmount: "",
@@ -109,10 +125,8 @@ export function recalculateAmountFacts(item: ReceiptReviewItem): ReceiptReviewIt
 
   // 받은 현금과 거스름돈이 있다면 인식한 현금 표기와 대조한다. 합계 비교에는 차감 후 금액을 사용한다.
   const hasCash = collapsed.some((payment) => payment.paymentType === "CASH");
-  if (item.cashTendered) {
-    const tendered = decimalUnits(item.cashTendered);
-    const change = decimalUnits(item.change);
-    if (tendered == null || change == null || tendered < change)
+  if (tendered != null) {
+    if (change == null || tendered < change)
       return {
         ...item,
         originalAmount: "",
@@ -130,7 +144,7 @@ export function recalculateAmountFacts(item: ReceiptReviewItem): ReceiptReviewIt
       };
 
     cashPaid = netCash;
-  } else if (!hasCash && item.change && decimalUnits(item.change) !== ZERO) {
+  } else if (!hasCash && change != null && change !== ZERO) {
     return {
       ...item,
       originalAmount: "",
@@ -142,12 +156,13 @@ export function recalculateAmountFacts(item: ReceiptReviewItem): ReceiptReviewIt
   // 현금을 정산한 뒤 총액과 비교한다. 불일치 때에만 기존 중복 또는 포인트 포함 표기로 설명되는지 검사한다.
   let paid = nonCashPaid + cashPaid;
   if (points + paid !== total) {
-    const ungrouped = collapsed.filter((payment) => !payment.duplicateGroup
+    const ungrouped = collapsed.filter((payment) => payment.duplicateGroup == null
       && payment.paymentType !== "CASH" && PAID_TYPES.has(payment.paymentType));
     const unique = new Map(ungrouped.map((payment) => [
-      `${payment.paymentType}:${payment.amount}`, decimalUnits(payment.amount)!,
+      // Java BigDecimal의 추정 중복 비교처럼 소수 자릿수는 유지하고 정수부의 선행 0만 없앤다.
+      `${payment.paymentType}:${payment.amount.trim().replace(/^0+(?=\d)/, "")}`, decimalUnits(payment.amount)!,
     ]));
-    const fixed = collapsed.filter((payment) => payment.paymentType !== "CASH" && payment.duplicateGroup)
+    const fixed = collapsed.filter((payment) => payment.paymentType !== "CASH" && payment.duplicateGroup != null)
       .filter((payment) => PAID_TYPES.has(payment.paymentType))
       .reduce((sum, payment) => sum + decimalUnits(payment.amount)!, cashPaid);
     const deduplicated = [...unique.values()].reduce((sum, amount) => sum + amount, fixed);

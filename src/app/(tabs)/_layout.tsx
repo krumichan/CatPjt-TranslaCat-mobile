@@ -3,6 +3,7 @@ import { StyleSheet, Text, View, useWindowDimensions, type ColorValue } from "re
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useAppLanguage } from "@/ui/AppLanguageProvider";
+import { runtime } from "@/config/runtime";
 import { TabIcon, type IconKind } from "@/ui/TabIcon";
 import { createThemedStyles, useAppTheme } from "@/ui/ThemeProvider";
 import { useNotifications } from "@/notifications/NotificationProvider";
@@ -30,7 +31,8 @@ export default function TabsLayout() {
   const insets = useSafeAreaInsets();
   const { fontScale, width } = useWindowDimensions();
   // 하단 탭의 라벨이 큰 글자 설정에서도 잘리지 않도록 높이를 확보한다.
-  const labelLines = Math.max(1, Math.ceil(44 * fontScale / Math.max(1, width / 4 - 12)));
+  const tabCount = runtime.services.ledger ? 4 : 3;
+  const labelLines = Math.max(1, Math.ceil(44 * fontScale / Math.max(1, width / tabCount - 12)));
   const labelExtraHeight = Math.ceil(Math.max(0, 16 * fontScale * labelLines * (language === "jpko" ? 2 : 1) - 16));
 
   // 시스템 글자 확대분을 라벨 높이에 더하고 홈 표시줄 여백을 별도로 확보한다.
@@ -65,7 +67,11 @@ export default function TabsLayout() {
         title: t("채팅", "チャット"), tabBarBadge: attentionCount ? (attentionCount > 99 ? "99+" : attentionCount) : undefined,
         tabBarIcon: ({ color, focused }) => <NavigationIcon kind="chat" color={color} focused={focused} />
       }} />
-      <Tabs.Screen name="ledger" options={{ title: t("가계부", "家計簿"), tabBarIcon: ({ color, focused }) => <NavigationIcon kind="ledger" color={color} focused={focused} /> }} />
+      <Tabs.Screen name="ledger" options={{
+        ...(runtime.services.ledger ? {} : { href: null }),
+        title: t("가계부", "家計簿"),
+        tabBarIcon: ({ color, focused }) => <NavigationIcon kind="ledger" color={color} focused={focused} />,
+      }} />
       <Tabs.Screen name="services" options={{ title: t("홈", "ホーム"), tabBarIcon: ({ color, focused }) => <NavigationIcon kind="services" color={color} focused={focused} /> }} />
       <Tabs.Screen name="settings" options={{ title: t("설정", "設定"), tabBarIcon: ({ color, focused }) => <NavigationIcon kind="settings" color={color} focused={focused} /> }} />
     </Tabs>
